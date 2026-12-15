@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>PaperTrader: practice NSE/BSE trading with virtual money</title>
-<meta name="description" content="Practice trading Indian stocks on NSE and BSE with ₹10 lakh of virtual money. Live prices, intraday and delivery, P&L and a leaderboard.">
+<title>PaperTrader: practice NSE, BSE and US stock trading with virtual money</title>
+<meta name="description" content="Practice trading stocks on NSE, BSE and the US markets with ₹10 lakh of virtual money. Live prices, intraday and delivery, P&L and a leaderboard.">
 <meta name="theme-color" content="#4361ee">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -25,11 +25,11 @@
   <div>
     <div class="card authbox">
       <div class="hero">
-        <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><b>PaperTrader</b> <small>NSE · BSE</small></div>
+        <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><b>PaperTrader</b> <small>NSE · BSE · US</small></div>
         <h2>Learn to trade.<br>Risk nothing.</h2>
-        <p>Practise on India's stock markets with ₹10,00,000 of virtual money.</p>
+        <p>Practise on Indian and US stock markets with ₹10,00,000 of virtual money.</p>
         <ul>
-          <li><span>📈</span>Live NSE &amp; BSE prices</li>
+          <li><span>📈</span>Live NSE, BSE &amp; US prices</li>
           <li><span>⚡</span>Intraday &amp; delivery, with real-world charges</li>
           <li><span>🛡️</span>Stop-loss and limit orders</li>
           <li><span>🏆</span>Climb the public leaderboard</li>
@@ -47,7 +47,7 @@
 <!-- ============ app ============ -->
 <div id="app" hidden>
 <header>
-  <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><b>PaperTrader</b> <small>NSE · BSE</small></div>
+  <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><b>PaperTrader</b> <small>NSE · BSE · US</small></div>
   <div class="idx" id="idx"></div>
   <span class="pill" id="mkt"><i class="dot"></i><span>…</span></span>
   <span class="mut num" id="clock"></span>
@@ -59,7 +59,7 @@
 
 <div class="wrap">
   <aside class="card side">
-    <div class="searchbox"><input id="q" placeholder="Search any NSE / BSE stock" autocomplete="off" enterkeyhint="search"><div class="results" id="results" hidden></div></div>
+    <div class="searchbox"><input id="q" placeholder="Search NSE, BSE and US stocks" autocomplete="off" enterkeyhint="search"><div class="results" id="results" hidden></div></div>
     <div class="wl-head"><span>Watchlist <span id="wlcount"></span></span><span>LTP · Chg%</span></div>
     <div class="wl" id="wl"></div>
   </aside>

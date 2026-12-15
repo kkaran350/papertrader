@@ -1,8 +1,8 @@
-# PaperTrader: NSE/BSE paper trading
+# PaperTrader: NSE, BSE and US paper trading
 
-A free website where people sign up and practise trading Indian stocks (NSE and BSE) with ₹10 lakh of virtual money.
+A free website where people sign up and practise trading Indian stocks (NSE and BSE) and US stocks with ₹10 lakh of virtual money.
 
-**Features:** email/Google login · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
+**Features:** email/Google login · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
 
 ## How it works
 ```
@@ -23,7 +23,8 @@ lists saved in `symbols_nse.csv`. Companies listed only on BSE, and listings new
 are found through Yahoo's search. SME stocks trade under Yahoo's `SYMBOL-SM` tickers. To pick up
 new listings, refresh the file and commit it:
 ```
-python scripts/update_symbols.py
+python scripts/update_symbols.py        # NSE list (symbols_nse.csv)
+python scripts/update_symbols.py us     # US list (symbols_us.csv)
 ```
 
 **Financials** appear under each stock's chart: about 4 years of yearly figures (profit & loss,
@@ -32,6 +33,24 @@ of those sit key ratios worked out from the live price, a Good / Average / Weak 
 plain-English strengths and warnings (`fundamentals.py`). Statements are cached for 12 hours.
 Companies that report to Yahoo in US dollars (Infosys, for one) are converted at today's rate.
 SME companies usually have no figures on Yahoo.
+
+**US stocks.** About 11,700 US stocks and ETFs (NASDAQ, NYSE, NYSE American, NYSE Arca, Cboe)
+from Nasdaq's public symbol files, saved in `symbols_us.csv`. Internally they carry a `.US`
+suffix (`AAPL.US`); users can type `US:AAPL`. How they work:
+- **One rupee account.** Prices are shown in $, but cash, charges, P&L and portfolio value stay
+  in ₹, converted at the live USD/INR rate. Each holding remembers the rate it was bought at, so
+  its P&L includes currency moves.
+- **Delivery only, whole shares.** No intraday or short selling: investors in India can't do
+  those in US markets.
+- **Charges:** $0 brokerage, a currency conversion fee on every buy and sell (0.5%, set by
+  `US_FX_FEE`), and the SEC fee and FINRA TAF on sells.
+- **Hours:** 9:30 AM to 4 PM New York time, which is 8:00 PM to 2:30 AM IST in winter and
+  7:00 PM to 1:30 AM IST in US summer (daylight saving is handled). NYSE holidays and early
+  closes are respected; NSE holidays now are too. Orders wait for their own market to open.
+- **Header:** S&P 500, NASDAQ, DOW and USD/INR next to the Indian indices; whichever market is
+  open is shown first.
+- **Financials** are in $ million. For ADRs (TSMC, HDFC Bank, Infosys) the price-based ratios are
+  hidden, because one ADR can stand for several shares.
 
 ## Run locally (no accounts needed)
 ```bash
@@ -80,6 +99,7 @@ The server creates its tables on first start and turns on Row Level Security for
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Login (both are safe to expose to browsers) |
 | `SUPABASE_JWT_SECRET` | Only for projects on the legacy HS256 JWT secret |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional, server-side only: deletes logins on account deletion |
+| `US_FX_FEE` | Currency conversion fee on US trades, as a fraction; default `0.005` (0.5%) |
 | `MOCK=1`, `ANYTIME=1` | Fake prices / ignore market hours (testing) |
 
 Charges are approximate and prices may be delayed. Virtual money only; not investment advice.

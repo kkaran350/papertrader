@@ -8,17 +8,17 @@ from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, field_validator
 import httpx
 import auth
-from data import get_provider
+from data import get_provider, to_yahoo
 from db import DB
 from engine import Engine, Rejected, IST, market_open, today_ist
-from symbols import search as sym_search, BY_SYM
+from symbols import search as sym_search, name_of
 import fundamentals as fund
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 SERVICE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
-SYMBOL_RE = re.compile(r"^(NSE:|BSE:)?[A-Z0-9&\-]{1,20}(\.NS|\.BO)?$", re.I)
+SYMBOL_RE = re.compile(r"^(NSE:|BSE:|US:)?[A-Z0-9&\-]{1,20}(\.NS|\.BO|\.US)?$", re.I)
 NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{3,24}$")
 
 db = DB()
@@ -35,8 +35,7 @@ def worker():
             eng.match_open_orders()
             eng.squareoff()
             if now - last["value"] >= 60:
-                is_open = eng.is_open()
-                kind = "I" if is_open and now - last["snap"] >= 300 else None
+                kind = "I" if eng.any_open() and now - last["snap"] >= 300 else None
                 if not market_open() and datetime.now(IST).hour >= 16 and daily_done != today_ist():
                     kind, daily_done = "D", today_ist()          # end-of-day snapshot
                 eng.value_all(kind); last["value"] = now
@@ -104,7 +103,7 @@ def health():
         try: db.val("SELECT 1 AS x"); _dbping["ms"] = round((time.perf_counter() - t0) * 1000, 1)
         except Exception: _dbping["ms"] = None
         _dbping["t"] = time.time()
-    return {"ok": True, "market_open": market_open(), "db_ms": _dbping["ms"]}
+    return {"ok": True, "market_open": market_open(), "us_market_open": market_open(m="US"), "db_ms": _dbping["ms"]}
 @app.get("/api/config")
 def config(): return {"auth_mode": auth.MODE, "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
@@ -143,8 +142,7 @@ def fundamentals(symbol: str, u=Depends(user)):
     try: out = fund.get(s, price)
     except fund.NoData: raise HTTPException(404, "Our data source (Yahoo) has no financials for this company. Smaller and SME companies are often missing.")
     except Exception: raise HTTPException(503, "Couldn't load financials right now. Try again in a minute.")
-    bare = s.split(":")[-1].removesuffix(".NS").removesuffix(".BO")
-    out["name"] = (BY_SYM.get(bare) or BY_SYM.get(bare + "-SM") or (None, None))[1]
+    out["name"] = name_of(to_yahoo(s))
     return out
 @app.get("/api/search")
 def search(q: str, u=Depends(user)): return sym_search(q[:30], online=os.getenv("MOCK") != "1")
