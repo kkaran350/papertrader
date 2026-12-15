@@ -54,7 +54,7 @@ main{min-width:0}
 
 /* ---------- stats ---------- */
 .stats{display:grid;grid-template-columns:minmax(250px,1.35fr) repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
-.stat.hero{grid-row:span 2;display:flex;flex-direction:column;justify-content:center}.stat.hero .v{font-size:30px}
+.stat.hero{grid-row:span 2;display:flex;flex-direction:column;justify-content:center}.stat.hero .v{font-size:clamp(22px,1.9vw,30px)}
 @media(max-width:1250px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.stat.hero{grid-column:1/-1;grid-row:auto}}
 .stat{padding:15px 16px;position:relative;overflow:hidden}
 .stat .l{color:var(--muted);font-size:12px;display:flex;align-items:center;gap:6px}.stat .v{font-size:clamp(17px,1.6vw,21px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:720;margin-top:3px;letter-spacing:-.4px}.stat .s{font-size:12px;margin-top:2px}
@@ -151,6 +151,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:6px 20px 30px
 .tip{color:var(--muted);font-size:13px;min-height:40px;transition:opacity .3s}.tip b{color:var(--text)}
 .slowbar{width:220px;height:4px;border-radius:4px;background:var(--line);overflow:hidden}.slowbar i{display:block;height:100%;width:40%;background:var(--grad);animation:slide 1.2s ease-in-out infinite}
 @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+body.stale :is(#idx,#stats,#wl,#tbl){opacity:.6;transition:opacity .3s}   /* last saved view, live prices on their way */
 #progress{position:fixed;top:0;left:0;right:0;height:3px;z-index:150;overflow:hidden;opacity:0;transition:opacity .2s}#progress.on{opacity:1}
 #progress i{display:block;height:100%;width:35%;background:var(--grad);animation:slide 1s ease-in-out infinite}
 .skel{display:grid;gap:10px;padding:16px}.skel i{display:block;height:16px;border-radius:6px;background:linear-gradient(90deg,var(--panel2) 25%,var(--line) 50%,var(--panel2) 75%);background-size:200% 100%;animation:shimmer 1.2s infinite}

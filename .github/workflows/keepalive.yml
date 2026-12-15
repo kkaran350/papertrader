@@ -1,10 +1,15 @@
-# Render's free plan sleeps after ~15 idle minutes, which pauses order matching.
-# This pings the site during NSE/BSE hours (09:00-15:45 IST, Mon-Fri) so resting orders keep executing.
+# Render's free plan sleeps after ~15 idle minutes. Waking up takes 30-60 s, and resting orders
+# only execute while it is awake. This pings the site every 10 minutes, all day, so it never sleeps.
+# One always-on service uses ~744 of the 750 free instance hours Render gives each month, so this
+# only fits if it is your only free Render web service. To ping during market hours only, use:
+#   cron: "*/10 3-10 * * 1-5"   (UTC; = 09:00-15:45 IST, Mon-Fri)
 # Setup: repo Settings → Secrets and variables → Actions → Variables → New: SITE_URL = https://your-app.onrender.com
+# The reply includes db_ms: the time for one trip to the database. Above ~50 ms, the web server and
+# the database are in different regions, and every page load pays for it.
 name: keep-alive
 on:
   schedule:
-    - cron: "*/10 3-10 * * 1-5"   # UTC; 03:30-10:15 UTC = 09:00-15:45 IST
+    - cron: "*/10 * * * *"
   workflow_dispatch:
 jobs:
   ping:
@@ -12,4 +17,4 @@ jobs:
     steps:
       - name: Ping
         if: ${{ vars.SITE_URL != '' }}
-        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "${{ vars.SITE_URL }}/api/health"
+        run: curl -fsS --retry 3 --retry-delay 20 --max-time 90 "${{ vars.SITE_URL }}/api/health"; echo

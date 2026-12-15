@@ -60,7 +60,8 @@ The server creates its tables on first start and turns on Row Level Security for
 
 ### 3. Connect them
 - Supabase → **Authentication → URL Configuration**: set **Site URL** to your Render URL and add it under **Redirect URLs**.
-- GitHub repo → **Settings → Secrets and variables → Actions → Variables** → add `SITE_URL` = your Render URL. The `keep-alive` workflow then pings the site every 10 minutes during market hours, because the free Render plan sleeps after ~15 idle minutes and resting orders only execute while it's awake.
+- GitHub repo → **Settings → Secrets and variables → Actions → Variables** → add `SITE_URL` = your Render URL. The `keep-alive` workflow then pings the site every 10 minutes, all day, because the free Render plan sleeps after ~15 idle minutes (waking takes 30-60 s) and resting orders only execute while it's awake. One always-on service uses ~744 of Render's 750 free hours a month; if you run other free Render services, switch the workflow to market hours only (see the comment in it).
+- **Put Render and Supabase in the same region.** Every page refresh talks to the database, so distance adds up. Supabase shows its region under Project Settings → General; pick the same one when creating the Render service (Render can't move an existing service, so create a new one there and delete the old). `/api/health` reports `db_ms`, the time for one trip to the database: a few ms when they are together, ~150 ms when one is in the US and the other in Europe.
 
 ### 4. Before going public
 - Fill in the `[PLACEHOLDERS]` in `static/terms.html` and `static/privacy.html` (your name, contact email, city, date).

@@ -71,3 +71,17 @@ def test_open_orders_matched_by_shared_worker(eng):
     eng.place("alice", "SBIN", "BUY", 1, "CNC", "LIMIT", round(px * 0.5, 2))                         # rests
     eng.match_open_orders()
     assert [o["status"] for o in eng.dashboard("alice")["orders"]] == ["OPEN", "FILLED"]
+
+def test_history_sent_only_when_changed(eng):
+    eng.place("alice", "RELIANCE", "BUY", 3)
+    d = eng.dashboard("alice"); h = d["h"]
+    assert len(d["orders"]) == 1 and len(d["fills"]) == 1
+    again = eng.dashboard("alice", hist=h)
+    assert again["orders"] is None and again["fills"] is None and again["h"] == h
+    assert again["funds"] == d["funds"] or again["funds"]["realized"] == d["funds"]["realized"]
+    oid = eng.place("alice", "SBIN", "BUY", 1, "CNC", "LIMIT", 1.0)["id"]    # new order: history changes
+    d2 = eng.dashboard("alice", hist=h)
+    assert d2["h"] != h and d2["orders"][0]["status"] == "OPEN"
+    eng.cancel("alice", oid)                                                  # same count, new status
+    d3 = eng.dashboard("alice", hist=d2["h"])
+    assert d3["h"] != d2["h"] and d3["orders"][0]["status"] == "CANCELED"

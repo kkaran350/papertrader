@@ -55,6 +55,7 @@ class DB:
         url = url or os.getenv("DATABASE_URL") or "sqlite:///paper.db"
         self.pg = url.startswith(("postgres://", "postgresql://"))
         self.lock = threading.RLock()
+        self.pipe = self.pg
         if self.pg:
             from psycopg.rows import dict_row
             from psycopg_pool import ConnectionPool
@@ -67,6 +68,9 @@ class DB:
             self.conn.row_factory = sqlite3.Row
             self.conn.execute("PRAGMA journal_mode=WAL"); self.conn.execute("PRAGMA busy_timeout=5000")
             ident = "INTEGER PRIMARY KEY AUTOINCREMENT"
+        if self.pg:                   # check once that the connection supports pipelining (see batch)
+            try: assert self.batch([("SELECT 1 AS x", ()), ("SELECT 2 AS x", ())]) == [[{"x": 1}], [{"x": 2}]]
+            except Exception as e: self.pipe = False; print("database: pipelining unavailable, sending queries one by one:", e)
         with self.tx() as t:
             for stmt in SCHEMA.replace("{ID}", ident).split(";"):
                 if stmt.strip(): t.x(stmt)
@@ -91,10 +95,32 @@ class DB:
                 except BaseException:
                     cur.execute("ROLLBACK"); raise
 
-    # read-only helpers
+    def batch(self, stmts):
+        """Run several statements that need no shared transaction (reads, or a single self-contained
+        write) and return their rows, one list per statement.
+
+        On Postgres they all go to the server in one network round trip (pipeline mode, outside a
+        transaction), instead of one round trip per statement plus BEGIN and COMMIT. That matters
+        when the web server and the database are far apart."""
+        if not self.pg:
+            with self.tx() as t: return [t.q(sql, p) for sql, p in stmts]
+        with self.pool.connection() as conn:
+            conn.autocommit = True
+            try:
+                if not self.pipe:     # a connection pooler that can't pipeline: still one trip per statement, no BEGIN/COMMIT
+                    return [[dict(r) for r in conn.execute(sql.replace("?", "%s"), p).fetchall()] for sql, p in stmts]
+                with conn.pipeline():
+                    curs = []
+                    for sql, p in stmts:
+                        cur = conn.cursor(); cur.execute(sql.replace("?", "%s"), p); curs.append(cur)
+                return [[dict(r) for r in cur.fetchall()] for cur in curs]
+            finally:
+                conn.autocommit = False
+
+    # single statements: one round trip each
     def q(self, sql, params=()):
-        with self.tx() as t: return t.q(sql, params)
+        return self.batch([(sql, params)])[0]
     def one(self, sql, params=()):
-        with self.tx() as t: return t.one(sql, params)
+        r = self.q(sql, params); return r[0] if r else None
     def val(self, sql, params=()):
-        with self.tx() as t: return t.val(sql, params)
+        r = self.one(sql, params); return next(iter(r.values())) if r else None

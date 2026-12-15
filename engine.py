@@ -36,6 +36,9 @@ class Engine:
     def ensure_profile(self, uid, email=None):
         now = time.time()
         if now - self._seen.get(uid, 0) < 60: return
+        # existing account (the usual case): one statement, one round trip to the database
+        if self.db.q("UPDATE profiles SET last_seen=?, email=COALESCE(?, email) WHERE user_id=? RETURNING user_id", (now, email, uid)):
+            self._seen[uid] = now; return
         with self.db.tx() as t:
             if not t.one("SELECT 1 AS x FROM profiles WHERE user_id=?", (uid,)):
                 t.x("INSERT INTO profiles(user_id,email,display_name,cash,start_cash,last_equity,created_at,last_seen) "
@@ -271,17 +274,32 @@ class Engine:
         with self.db.tx() as t: t.x("DELETE FROM watchlist WHERE user_id=? AND symbol=?", (uid, to_yahoo(symbol)))
 
     # ---------- reporting ----------
-    def dashboard(self, uid, extra=()):
-        pos = self.db.q("SELECT * FROM positions WHERE user_id=?", (uid,))
-        wl = [r["symbol"] for r in self.db.q("SELECT symbol FROM watchlist WHERE user_id=? ORDER BY pos", (uid,))]
-        oo = {r["symbol"] for r in self.db.q("SELECT symbol FROM orders WHERE user_id=? AND status='OPEN'", (uid,))}
+    def dashboard(self, uid, extra=(), hist=None):
+        """Everything the main screen needs. All reads go to the database in one round trip.
+        Order and trade history are left out (None) when `hist` shows the browser already has them."""
+        today0 = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        pos, wl, oo, agg, acct, ofp, orders, fills = self.db.batch([
+            ("SELECT * FROM positions WHERE user_id=?", (uid,)),
+            ("SELECT symbol FROM watchlist WHERE user_id=? ORDER BY pos", (uid,)),
+            ("SELECT DISTINCT symbol FROM orders WHERE user_id=? AND status='OPEN'", (uid,)),
+            ("SELECT COALESCE(SUM(realized),0) AS r, COALESCE(SUM(charges),0) AS c, "
+             "COALESCE(SUM(CASE WHEN ts>=? THEN realized ELSE 0 END),0) AS rt, COUNT(*) AS n, COALESCE(MAX(id),0) AS mx "
+             "FROM fills WHERE user_id=?", (today0, uid)),
+            ("SELECT cash, start_cash, display_name FROM profiles WHERE user_id=?", (uid,)),
+            ("SELECT COUNT(*) AS n, COALESCE(MAX(id),0) AS mx, COALESCE(SUM(CASE WHEN status='OPEN' THEN 1 ELSE 0 END),0) AS op, "
+             "COALESCE(SUM(CASE WHEN status='OPEN' AND type='LIMIT' THEN 1 ELSE 0 END),0) AS ol FROM orders WHERE user_id=?", (uid,)),
+            ("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)),
+            ("SELECT * FROM fills WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)),
+        ])
+        f, acct, ofp = agg[0], acct[0], ofp[0]
+        token = f"{ofp['n']}.{ofp['mx']}.{ofp['op']}.{ofp['ol']}.{f['n']}.{f['mx']}"
+        wl = [r["symbol"] for r in wl]; oo = {r["symbol"] for r in oo}
         want = {p["symbol"] for p in pos} | set(wl) | oo | {to_yahoo(e) for e in extra} | set(INDICES)
         Q = self.p.quotes(want)
-        qd = {s: {"price": round(q["price"], 2), "prev": round(q["prev_close"], 2), "open": round(q.get("open") or q["price"], 2),
+        qd = {s: {"price": round(q["price"], 2), "prev": round(q["prev_close"], 2), "open": round(q.get("open") or q["price"], 2), "w52_high": q.get("w52_high"), "w52_low": q.get("w52_low"),
                   "high": round(q.get("high") or q["price"], 2), "low": round(q.get("low") or q["price"], 2),
                   "chg": round(q["price"] - q["prev_close"], 2),
                   "chg_pct": round((q["price"] / q["prev_close"] - 1) * 100, 2) if q["prev_close"] else 0} for s, q in Q.items()}
-        today0 = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
         positions, holdings = [], []
         hold_val = hold_cost = mis_margin = mis_unreal = day_pnl = 0.0
         for p in pos:
@@ -297,18 +315,15 @@ class Engine:
                 row["day_pnl"] = row["pnl"]; row["margin"] = round(p["margin"], 2); positions.append(row)
                 mis_margin += p["margin"]; mis_unreal += unreal
             day_pnl += row["day_pnl"]
-        f = self.db.one("SELECT COALESCE(SUM(realized),0) AS r, COALESCE(SUM(charges),0) AS c FROM fills WHERE user_id=?", (uid,))
-        rt = self.db.val("SELECT COALESCE(SUM(realized),0) AS r FROM fills WHERE user_id=? AND ts>=?", (uid, today0))
-        acct = self.db.one("SELECT cash, start_cash, display_name FROM profiles WHERE user_id=?", (uid,))
+        rt = f["rt"]
         cash, start = acct["cash"], acct["start_cash"]
         equity = round(cash + hold_val + mis_margin + mis_unreal, 2)
         now = time.time()
         if pos and self.is_open() and now - self._snap.get(uid, 0) > INTRADAY_SNAP_EVERY:
             with self.db.tx() as t: t.x("INSERT INTO snapshots VALUES(?,?,?,'I')", (uid, now, equity))
             self._snap[uid] = now
-        orders = self.db.q("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,))
-        fills = self.db.q("SELECT * FROM fills WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,))
         for r in orders + fills: r.pop("user_id", None)
+        if hist == token: orders = fills = None          # unchanged since the browser's last copy
         return {"market_open": self.is_open(), "now": now, "quotes": qd, "watchlist": wl, "display_name": acct["display_name"],
                 "indices": {k: {"name": v, **qd[k]} for k, v in INDICES.items() if k in qd},
                 "funds": {"equity": equity, "available": round(cash, 2), "margin_used": round(mis_margin, 2),
@@ -316,7 +331,7 @@ class Engine:
                           "unrealized": round(hold_val - hold_cost + mis_unreal, 2), "realized": round(f["r"], 2),
                           "charges": round(f["c"], 2), "day_pnl": round(day_pnl + rt, 2),
                           "total_pnl": round(equity - start, 2), "total_pnl_pct": round((equity / start - 1) * 100, 2)},
-                "positions": positions, "holdings": holdings, "orders": orders, "fills": fills}
+                "positions": positions, "holdings": holdings, "orders": orders, "fills": fills, "h": token}
 
     def equity_curve(self, uid):
         rows = self.db.q("SELECT ts, equity FROM snapshots WHERE user_id=? AND (kind='D' OR ts>=?) ORDER BY ts",
