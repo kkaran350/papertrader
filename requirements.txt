@@ -5,3 +5,4 @@ pyjwt[crypto]
 psycopg[binary]
 psycopg_pool
 httpx
+holidays

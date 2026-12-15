@@ -2,18 +2,26 @@
 import os, time, random, threading
 from concurrent.futures import ThreadPoolExecutor
 
-INDICES = {"^NSEI": "NIFTY 50", "^BSESN": "SENSEX", "^NSEBANK": "BANK NIFTY"}
+FX = "USDINR=X"            # rupees per US dollar
+INDICES = {"^NSEI": "NIFTY 50", "^BSESN": "SENSEX", "^NSEBANK": "BANK NIFTY",
+           "^GSPC": "S&P 500", "^IXIC": "NASDAQ", "^DJI": "DOW", FX: "USD/INR"}
+US_INDICES = ("^GSPC", "^IXIC", "^DJI")
 RANGES = {"1D": ("1d", "5m"), "5D": ("5d", "15m"), "1M": ("1mo", "1d"), "6M": ("6mo", "1d"), "1Y": ("1y", "1d")}
 
 def to_yahoo(sym: str) -> str:
-    """'NSE:RELIANCE' -> 'RELIANCE.NS'; 'BSE:TCS' -> 'TCS.BO'; bare symbol defaults to NSE."""
+    """Our name for a stock: 'NSE:RELIANCE' -> 'RELIANCE.NS', 'BSE:TCS' -> 'TCS.BO', 'US:AAPL' -> 'AAPL.US'.
+    A bare symbol means NSE. Indices (^NSEI) and exchange rates (USDINR=X) pass through unchanged.
+    Yahoo itself has no suffix for US stocks; yahoo_symbol() drops ours."""
     s = sym.strip().upper()
-    if s.startswith("^") or s.endswith((".NS", ".BO")):
+    if s.startswith("^") or s.endswith(("=X", ".NS", ".BO", ".US")):
         return s
     if ":" in s:
         ex, t = s.split(":", 1)
-        return f"{t}.{'BO' if ex == 'BSE' else 'NS'}"
+        return f"{t}.{ {'BSE': 'BO', 'US': 'US'}.get(ex, 'NS') }"
     return f"{s}.NS"
+
+def yahoo_symbol(s: str) -> str: return s[:-3] if s.endswith(".US") else s
+def is_us(s: str) -> bool: return s.endswith(".US")
 
 class Provider:
     def quotes(self, syms) -> dict:
@@ -71,15 +79,18 @@ class YahooProvider(Provider):
                 "high": g("day_high", price), "low": g("day_low", price), "ts": time.time()}
 
     def _fetch(self, ys):
-        """Fresh prices for these Yahoo symbols, stored in the cache. Missing ones are simply left out."""
+        """Fresh prices for these symbols (ours, e.g. AAPL.US), stored in the cache. Missing ones are left out."""
         ys, got = list(ys), {}
         for i in range(0, len(ys), 20):
-            chunk = ys[i:i + 20]
-            try: got.update(self._spark(chunk))
+            chunk = {yahoo_symbol(s): s for s in ys[i:i + 20]}
+            try: res = self._spark(list(chunk))
             except Exception:
+                res = {}
                 for y in chunk:
-                    try: got[y] = self._fast(y)
+                    try: res[y] = self._fast(y)
                     except Exception: pass
+            for y, q in res.items():
+                if y in chunk: got[chunk[y]] = {**q, "symbol": chunk[y]}
         with self.lock: self.cache.update(got)
         return got
 
@@ -123,7 +134,7 @@ class YahooProvider(Provider):
             c = self.hcache.get(key)
             if c and time.time() - c[0] < 60: return c[1]
         p, i = RANGES.get(rng, RANGES["1D"])
-        df = yf.Ticker(y).history(period=p, interval=i)
+        df = yf.Ticker(yahoo_symbol(y)).history(period=p, interval=i)
         out = [{"t": int(ix.timestamp()), "o": float(r.Open), "h": float(r.High), "l": float(r.Low),
                 "c": float(r.Close), "v": int(r.Volume)} for ix, r in df.iterrows()]
         with self.lock: self.hcache[key] = (time.time(), out)
@@ -137,7 +148,7 @@ class MockProvider(Provider):
         y = to_yahoo(sym)
         with self.lock:
             if y not in self.s:
-                base = 20000 if y.startswith("^") else 100 + (sum(map(ord, y)) * 7 % 3000)
+                base = 88.0 if y == FX else 20000 if y.startswith("^") else 100 + (sum(map(ord, y)) * 7 % 3000)
                 self.s[y] = {"p": base, "prev": base * random.uniform(0.98, 1.02)}
                 self.s[y].update(open=base, high=base, low=base)
             d = self.s[y]; d["p"] = max(1, d["p"] * (1 + random.uniform(-0.0015, 0.0015)))

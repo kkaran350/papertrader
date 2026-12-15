@@ -1,7 +1,7 @@
 """Company financials and simple checks, shown under a stock's chart.
 
-Figures come from Yahoo Finance through yfinance (unofficial, can be incomplete or late) and are
-converted to rupees crore. Yahoo has about 5 years of yearly statements and 5 quarters of results;
+Figures come from Yahoo Finance through yfinance (unofficial, can be incomplete or late). Indian
+companies are shown in rupees crore, US-listed ones in dollars million. Yahoo has about 5 years of yearly statements and 5 quarters of results;
 SME companies usually have none. Statements are cached for 12 hours. Ratios that use the share
 price (market cap, P/E, P/B, dividend yield) are worked out on every request from the live price.
 
@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 CR = 1e7                                  # rupees in a crore
+UNITS = {"INR": {"div": CR, "sym": "₹", "label": "₹ crore"}, "USD": {"div": 1e6, "sym": "$", "label": "$ million"}}
 TTL, FAIL_TTL, MAX_CACHE = 12 * 3600, 600, 500
 
 class NoData(Exception):
@@ -45,7 +46,7 @@ def _currency(ysym):
     except Exception:
         return None
 
-def yahoo_raw(ysym):
+def yahoo_raw(ysym, target="INR"):
     import yfinance as yf
     def get(attr):
         if attr == "currency": return _currency(ysym)
@@ -54,13 +55,13 @@ def yahoo_raw(ysym):
     with ThreadPoolExecutor(5) as ex:
         a, q, b, c, cur = ex.map(get, ["income_stmt", "quarterly_income_stmt", "balance_sheet", "cashflow", "currency"])
     raw = {"annual": a, "quarterly": q, "balance": b, "cashflow": c}
-    if cur and cur != "INR":                  # convert to rupees at today's rate
-        rate = yf.Ticker(f"{cur}INR=X").fast_info["last_price"]
-        if not rate or rate != rate: raise RuntimeError(f"no {cur}/INR rate")
+    if cur and cur != target:                 # e.g. Infosys reports in dollars, TSMC in Taiwan dollars
+        rate = yf.Ticker(f"{cur}{target}=X").fast_info["last_price"]
+        if not rate or rate != rate: raise RuntimeError(f"no {cur}/{target} rate")
         for st in raw.values():
             for k, v in st["rows"].items():
                 if not any(w in k for w in NOT_MONEY): st["rows"][k] = [x * rate if x is not None else None for x in v]
-        raw["converted"] = {"from": cur, "rate": round(rate, 2)}
+        raw["converted"] = {"from": cur, "rate": round(rate, 2 if rate >= 1 else 4)}
     return raw
 
 def mock_raw(ysym):
@@ -93,14 +94,15 @@ def mock_raw(ysym):
 # ---------- cache ----------
 _cache, _locks, _lock = {}, {}, threading.Lock()
 
-def raw_for(ysym):
+def raw_for(ysym, target="INR"):
     with _lock:
         c = _cache.get(ysym); lk = _locks.setdefault(ysym, threading.Lock())
     if c and time.time() - c[0] < (TTL if c[1] else FAIL_TTL): return c[1]
     with lk:                              # one fetch per stock even if many people open it at once
         with _lock: c = _cache.get(ysym)
         if c and time.time() - c[0] < (TTL if c[1] else FAIL_TTL): return c[1]
-        raw = mock_raw(ysym) if os.getenv("MOCK") == "1" else yahoo_raw(ysym)
+        from data import yahoo_symbol
+        raw = mock_raw(ysym) if os.getenv("MOCK") == "1" else yahoo_raw(yahoo_symbol(ysym), target)
         if not any(raw[k]["periods"] for k in ("annual", "quarterly", "balance", "cashflow")): raw = None
         with _lock:
             if len(_cache) >= MAX_CACHE: _cache.pop(min(_cache, key=lambda k: _cache[k][0]))
@@ -108,10 +110,13 @@ def raw_for(ysym):
         return raw
 
 def get(symbol, price):
-    from data import to_yahoo
-    raw = raw_for(to_yahoo(symbol))
+    from data import to_yahoo, is_us
+    from symbols import name_of
+    ysym = to_yahoo(symbol); cur = "USD" if is_us(ysym) else "INR"
+    raw = raw_for(ysym, cur)
     if not raw: raise NoData()
-    out = build(raw, price)
+    adr = is_us(ysym) and bool(raw.get("converted") or "ADR" in (name_of(ysym) or ""))
+    out = build(raw, price, cur, adr)
     if not out["tables"]["pl"]["periods"] and not out["tables"]["quarterly"]["periods"]: raise NoData()
     return out
 
@@ -140,10 +145,13 @@ def _last(v): return v[-1] if v else None
 def _d(iso): return date.fromisoformat(iso)
 def _label(iso): return _d(iso).strftime("%b %Y")
 def _short(iso): d = _d(iso); return f"FY{d.year % 100:02d}" if d.month == 3 else d.strftime("%b %y")
-def _cr(v): return None if v is None else round(v / CR, 2)
+def _cr(v, div=CR): return None if v is None else round(v / div, 2)
 def _r(v, n=1): return None if v is None else round(v, n)
 def _rx(v): return None if v is None else round(v, 2 if abs(v) < 10 else 1)
-def _fmt_cr(v):
+def _fmt_cr(v, cur="INR"):
+    if cur == "USD":
+        a = abs(v)
+        return "$" + (f"{a / 1e12:.2f} trillion" if a >= 1e12 else f"{a / 1e9:.2f} billion" if a >= 1e9 else f"{a / 1e6:,.0f} million")
     a = abs(v) / CR
     s = f"{a / 1e5:.2f} lakh crore" if a >= 1e5 else f"{a:,.0f} crore" if a >= 100 else f"{a:,.1f} crore"
     return "₹" + s
@@ -156,16 +164,22 @@ def _cagr(st, vals):
     if yrs < 1 or a <= 0 or b <= 0: return None, yrs
     return ((b / a) ** (1 / yrs) - 1) * 100, yrs
 
-def _table(st, rows):
+def _table(st, rows, div=CR):
     out = []
     for label, vals, fmt, *strong in rows:
         if all(v is None for v in vals): continue
-        conv = [_cr(v) for v in vals] if fmt == "cr" else [_r(v, 2 if fmt == "inr" else 1) for v in vals]
+        conv = [_cr(v, div) for v in vals] if fmt == "cr" else [_r(v, 2 if fmt == "inr" else 1) for v in vals]
         out.append({"label": label, "values": conv, "fmt": fmt, "strong": bool(strong and strong[0])})
     return {"periods": [_label(p) for p in st["periods"]], "rows": out}
 
 # ---------- the main function ----------
-def build(raw, price):
+def build(raw, price, cur="INR", adr=False):
+    """price is in the stock's own currency, and so are the statements (see raw_for).
+    adr: a US depositary receipt. One ADR can stand for several shares (TSMC: 5), so ratios built from
+    the share price would be off by that factor; they are left out."""
+    U = UNITS[cur]; DIV, SYM = U["div"], U["sym"]
+    cr = lambda v: _cr(v, DIV)
+    big = lambda v: _fmt_cr(v, cur)
     A = _keep(raw["annual"], *SALES, *NI)
     Q = _keep(raw["quarterly"], *SALES, *NI)
     B = _keep(raw["balance"], "Stockholders Equity", "Common Stock Equity", "Total Assets")
@@ -190,23 +204,23 @@ def build(raw, price):
         taxp = [_pct(t, p) if p and p > 0 else None for t, p in zip(tax, pbt)]
         eps = [_div(x, SH.get(p) or shares) for x, p in zip(n, st["periods"])] if with_eps else [None] * len(n)
         one_off = _row(st, "Total Unusual Items")
-        one_off = one_off if any(v and abs(v) >= CR for v in one_off) else [None] * len(n)
+        one_off = one_off if any(v and abs(v) >= DIV for v in one_off) else [None] * len(n)
         if fin:
             return [("Revenue", s, "cr", True), ("Interest earned", _row(st, "Interest Income"), "cr"), ("Interest paid", i, "cr"),
                     ("Net interest income", _row(st, "Net Interest Income"), "cr", True), ("Profit before tax", pbt, "cr"),
                     ("Tax %", taxp, "pct"), ("Net profit", n, "cr", True), ("Net margin %", [_pct(x, y) for x, y in zip(n, s)], "pct"),
-                    ("EPS (₹)", eps, "inr"), ("One-off items", one_off, "cr")]
+                    (f"EPS ({SYM})", eps, "inr"), ("One-off items", one_off, "cr")]
         return [("Sales", s, "cr", True), ("Expenses", [_sub(x, y) for x, y in zip(s, o)], "cr"), ("Operating profit", o, "cr", True),
                 ("OPM %", [_pct(x, y) if y and y > 0 else None for x, y in zip(o, s)], "pct"), ("Interest", i, "cr"),
                 ("Depreciation", _row(st, "Reconciled Depreciation", "Depreciation And Amortization In Income Statement"), "cr"),
-                ("Profit before tax", pbt, "cr"), ("Tax %", taxp, "pct"), ("Net profit", n, "cr", True), ("EPS (₹)", eps, "inr"),
+                ("Profit before tax", pbt, "cr"), ("Tax %", taxp, "pct"), ("Net profit", n, "cr", True), (f"EPS ({SYM})", eps, "inr"),
                 ("One-off items", one_off, "cr")]
 
     tl = _row(B, "Total Liabilities Net Minority Interest")
     bs_rows = [("Equity (net worth)", eq, "cr", True), ("Borrowings", debt, "cr"), ("Other liabilities", [_sub(x, y) for x, y in zip(tl, debt)], "cr"),
                ("Total assets", assets, "cr", True), ("Fixed assets", _row(B, "Net PPE"), "cr"), ("Investments", _row(B, "Investments And Advances"), "cr"),
                ("Cash & equivalents", _row(B, "Cash Cash Equivalents And Short Term Investments", "Cash And Cash Equivalents"), "cr"),
-               ("Book value per share (₹)", [_div(e, s) for e, s in zip(eq, sh)], "inr")]
+               (f"Book value per share ({SYM})", [_div(e, s) for e, s in zip(eq, sh)], "inr")]
     ocf, capex = _row(C, "Operating Cash Flow"), _row(C, "Capital Expenditure")
     fcf = _row(C, "Free Cash Flow")
     if all(v is None for v in fcf): fcf = [o + c if o is not None and c is not None else None for o, c in zip(ocf, capex)]
@@ -225,7 +239,7 @@ def build(raw, price):
     debt_y = DEBT.get(ly) if ly in DEBT else _last(debt)
     ttm, ttm_note = _ttm(Q), "last 4 quarters"
     if ttm is None: ttm, ttm_note = ni_y, "last year"
-    mcap = price * shares if price and shares else None
+    mcap = price * shares if price and shares and not adr else None
     roe = _pct(ni_y, eq_avg) if eq_avg else None
     de = _div(debt_y, eq_y) if eq_y and eq_y > 0 else None
     ebit = _last(_row(A, "EBIT", "Operating Income"))
@@ -234,13 +248,15 @@ def build(raw, price):
     div_y = abs(_last(divs)) if _last(divs) else None
     opm_y = _pct(_last(op), sales_y) if sales_y and sales_y > 0 else None
     ratios = [
-        {"label": "Market cap", "value": _cr(mcap), "fmt": "mcap", "hint": "Share price × shares"},
+        {"label": "Market cap", "value": cr(mcap), "fmt": "mcap", "hint": "Share price × shares"},
         {"label": "P/E", "value": _rx(_div(mcap, ttm)) if ttm and ttm > 0 else None, "fmt": "x",
          "hint": f"Price ÷ profit, {ttm_note}" if ttm and ttm > 0 else "No profit to compare"},
         {"label": "Price / book", "value": _rx(_div(mcap, eq_y)) if eq_y and eq_y > 0 else None, "fmt": "x", "hint": "Price ÷ net worth"},
         {"label": "Dividend yield", "value": _r(_pct(div_y, mcap), 2), "fmt": "pct", "hint": "Last year's dividends ÷ market cap"},
         {"label": "ROE", "value": _r(roe), "fmt": "pct", "hint": "Profit ÷ shareholders' money"},
     ]
+    if adr:
+        for r in ratios[:4]: r["hint"] = "Not shown for ADRs: one ADR can stand for several shares"
     if fin:
         ratios += [{"label": "ROA", "value": _r(roa, 2), "fmt": "pct", "hint": "Profit ÷ total assets"},
                    {"label": "Net margin", "value": _r(_pct(ni_y, sales_y)), "fmt": "pct", "hint": "Profit ÷ revenue"},
@@ -275,14 +291,14 @@ def build(raw, price):
     if eq_y is not None and eq_y <= 0:
         score.append({"area": "Profitability", "grade": "weak", "note": "Net worth is negative"})
     elif ni_y is not None and ni_y < 0:
-        score.append({"area": "Profitability", "grade": "weak", "note": f"Loss of {_fmt_cr(ni_y)} last year"})
+        score.append({"area": "Profitability", "grade": "weak", "note": f"Loss of {big(ni_y)} last year"})
     elif roe is None: score.append({"area": "Profitability", "grade": "na", "note": "Not enough data"})
     else:
         g = "good" if roe >= 15 else "ok" if roe >= 10 else "weak"
         score.append({"area": "Profitability", "grade": g, "note": f"Return on equity {roe:.0f}%"})
         if roe >= 15: pros.append(f"Good return on equity: {roe:.0f}%")
         elif roe < 10: cons.append(f"Low return on equity: {roe:.0f}%")
-    if ni_y is not None and ni_y < 0: cons.append(f"Made a loss of {_fmt_cr(ni_y)} last year")
+    if ni_y is not None and ni_y < 0: cons.append(f"Made a loss of {big(ni_y)} last year")
     # balance sheet
     if eq_y is not None and eq_y <= 0:
         score.append({"area": "Balance sheet", "grade": "weak", "note": "Liabilities are bigger than assets"})
@@ -327,22 +343,23 @@ def build(raw, price):
         elif q_profit <= -15: cons.append(f"Latest quarter profit down {abs(q_profit):.0f}% on a year ago")
     if q_sales is not None and q_sales <= -10: cons.append(f"Latest quarter {word.lower()} down {abs(q_sales):.0f}% on a year ago")
     one = _last(_row(A, "Total Unusual Items")); pbt_y = _last(_row(A, "Pretax Income"))
-    if one and pbt_y and abs(one) > .2 * abs(pbt_y) and abs(one) >= CR:
-        cons.append(f"Last year's profit includes one-off {'gains' if one > 0 else 'losses'} of {_fmt_cr(abs(one))}")
+    if one and pbt_y and abs(one) > .2 * abs(pbt_y) and abs(one) >= DIV:
+        cons.append(f"Last year's profit includes one-off {'gains' if one > 0 else 'losses'} of {big(abs(one))}")
 
-    tables = {"quarterly": _table(Q, pl_rows(Q, False)), "pl": _table(A, pl_rows(A, True)), "bs": _table(B, bs_rows), "cf": _table(C, cf_rows)}
+    tables = {"quarterly": _table(Q, pl_rows(Q, False), DIV), "pl": _table(A, pl_rows(A, True), DIV), "bs": _table(B, bs_rows, DIV),
+              "cf": _table(C, cf_rows, DIV)}
     for key, st, stale in (("quarterly", Q, 200), ("pl", A, 550)):
         p = st["periods"]; notes = []
         if p and (date.today() - _d(p[-1])).days > stale: notes.append(f"Yahoo's latest figures for this company are from {_label(p[-1])}.")
         if key == "quarterly" and any((_d(b) - _d(a)).days > 100 for a, b in zip(p, p[1:])): notes.append("Some quarters are missing from Yahoo's data.")
         if notes: tables[key]["note"] = " ".join(notes)
     conv = raw.get("converted")
-    return {"kind": "financial" if fin else "company", "price": price,
-            "note": f"This company reports to Yahoo in {conv['from']}. Amounts are converted at today's rate of ₹{conv['rate']:,.2f} per {conv['from']}." if conv else None,
+    return {"kind": "financial" if fin else "company", "price": price, "unit": {"cur": cur, "sym": SYM, "label": U["label"]},
+            "note": f"This company reports to Yahoo in {conv['from']}. Amounts are converted at today's rate of {SYM}{conv['rate']:,.{2 if conv['rate'] >= 1 else 4}f} per {conv['from']}." if conv else None,
             "as_of": _label(ly) if ly else None, "latest_quarter": _label(Q["periods"][-1]) if Q["periods"] else None,
             "ratios": ratios, "score": score, "pros": pros[:5], "cons": cons[:5],
             "growth": {"sales_cagr": _r(s_cagr), "profit_cagr": _r(p_cagr), "years": s_yrs, "q_sales_yoy": _r(q_sales), "q_profit_yoy": _r(q_profit)},
-            "charts": {"labels": [_short(p) for p in A["periods"]], "sales": [_cr(v) for v in sales], "profit": [_cr(v) for v in ni]},
+            "charts": {"labels": [_short(p) for p in A["periods"]], "sales": [cr(v) for v in sales], "profit": [cr(v) for v in ni]},
             "tables": tables}
 
 def _ttm(Q):

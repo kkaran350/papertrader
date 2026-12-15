@@ -1,9 +1,10 @@
 """Multi-user paper trading engine. Every method that touches account data takes a user_id."""
 import time, threading
-from datetime import datetime, time as dtime
+from datetime import datetime, timedelta, time as dtime
 from zoneinfo import ZoneInfo
-from costs import charges
-from data import to_yahoo, INDICES
+import holidays
+from costs import charges, us_charges, US_FX_FEE
+from data import to_yahoo, is_us, INDICES, FX
 
 IST = ZoneInfo("Asia/Kolkata")
 SLIPPAGE = 0.0005          # 5 bps against you on market / SL-M orders
@@ -14,11 +15,43 @@ DEFAULT_WATCHLIST = ["RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "SBIN",
 INTRADAY_SNAP_EVERY = 300  # seconds between intraday equity snapshots
 INTRADAY_KEEP_DAYS = 7
 
-def market_open(now=None):
-    now = now or datetime.now(IST)
-    return now.weekday() < 5 and dtime(9, 15) <= now.time() <= dtime(15, 30)
+# ---------- market hours ----------
+# India: NSE/BSE 9:15 AM-3:30 PM IST. US: NYSE/Nasdaq 9:30 AM-4:00 PM New York time, which is
+# 8:00 PM-2:30 AM IST in the northern winter and 7:00 PM-1:30 AM IST from mid-March to early November
+# (zoneinfo handles the clock change). Exchange holidays come from the `holidays` package.
+NY = ZoneInfo("America/New_York")
+SESSIONS = {"IN": (IST, dtime(9, 15), dtime(15, 30)), "US": (NY, dtime(9, 30), dtime(16, 0))}
+HOLIDAYS = {"IN": holidays.financial_holidays("NSE"), "US": holidays.financial_holidays("NYSE")}
+MARKETS = ("IN", "US")
 
-def tick(x): return round(round(x / 0.05) * 0.05, 2)
+def mkt(sym): return "US" if is_us(sym) else "IN"
+
+def _us_early_close(d):
+    """NYSE closes at 1 PM on the day after Thanksgiving, Christmas Eve and 3 July (when they are trading days)."""
+    h = HOLIDAYS["US"]
+    return (d.month == 11 and d.weekday() == 4 and (d - timedelta(1)) in h) or (d.month, d.day) in ((12, 24), (7, 3))
+
+def session(m, d):
+    """(open, close) of market m's trading session on its local date d, or None if it doesn't trade that day."""
+    tz, o, c = SESSIONS[m]
+    if d.weekday() >= 5 or d in HOLIDAYS[m]: return None
+    if m == "US" and _us_early_close(d): c = dtime(13, 0)
+    return datetime.combine(d, o, tz), datetime.combine(d, c, tz)
+
+def market_open(now=None, m="IN"):
+    tz = SESSIONS[m][0]; now = (now or datetime.now(tz)).astimezone(tz)
+    s = session(m, now.date())
+    return bool(s) and s[0] <= now <= s[1]
+
+def next_open(m, now=None):
+    """When market m next opens (a later session than the current one), as a Unix timestamp."""
+    tz = SESSIONS[m][0]; now = (now or datetime.now(tz)).astimezone(tz)
+    for i in range(20):
+        s = session(m, now.date() + timedelta(i))
+        if s and s[0] > now: return s[0].timestamp()
+    return None
+
+def tick(x, us=False): return round(x, 2) if us else round(round(x / 0.05) * 0.05, 2)
 def exch(sym): return "BO" if sym.endswith(".BO") else "NS"
 def today_ist(): return datetime.now(IST).date().isoformat()
 
@@ -30,7 +63,17 @@ class Engine:
         self._seen, self._snap, self._lb = {}, {}, (0, None)
         self._mem = threading.Lock()
 
-    def is_open(self): return market_open() or not self.enforce_hours
+    def is_open(self, m="IN"): return market_open(m=m) or not self.enforce_hours
+    def any_open(self): return any(self.is_open(m) for m in MARKETS)
+
+    def rate(self, sym):
+        """Rupees per unit of the stock's currency: 1 for Indian stocks, the live dollar rate for US ones."""
+        return self.p.quote(FX)["price"] if is_us(sym) else 1.0
+
+    @staticmethod
+    def fee(sym, side, value, qty, intraday, rate):
+        """Charges in rupees for a trade worth `value` in the stock's own currency."""
+        return us_charges(side, value, qty, rate) if is_us(sym) else charges(side, value, intraday, exch(sym))
 
     # ---------- profiles ----------
     def ensure_profile(self, uid, email=None):
@@ -81,20 +124,25 @@ class Engine:
                             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
                             (uid, time.time(), symbol, side, qty, product, otype, limit_price, trigger_price, "REJECTED", reason, tag))["id"]
             return {"id": oid, "status": "REJECTED", "reason": reason}
-        if symbol.startswith("^"): return reject("Indices cannot be traded")
+        if symbol.startswith("^") or symbol.endswith("=X"): return reject("Indices cannot be traded")
+        us, m = is_us(symbol), mkt(symbol); cur = "$" if us else "₹"
+        if us and product == "MIS": return reject("US stocks can only be bought for delivery: intraday trading and short selling "
+                                                   "aren't available to investors in India.")
         if side not in ("BUY", "SELL"): return reject("Side must be BUY or SELL")
         if product not in ("CNC", "MIS"): return reject("Product must be CNC (delivery) or MIS (intraday)")
         if otype not in ("MARKET", "LIMIT", "SL", "SL-M"): return reject("Unknown order type")
         if not isinstance(qty, int) or qty <= 0: return reject("Quantity must be a positive whole number")
         if otype in ("LIMIT", "SL") and not (limit_price and limit_price > 0): return reject("Price is required")
         if otype in ("SL", "SL-M") and not (trigger_price and trigger_price > 0): return reject("Trigger price is required")
-        if limit_price: limit_price = tick(limit_price)
-        if trigger_price: trigger_price = tick(trigger_price)
-        try: px = self.p.quote(symbol)["price"]           # network call stays outside the transaction
+        if limit_price: limit_price = tick(limit_price, us)
+        if trigger_price: trigger_price = tick(trigger_price, us)
+        try: px = self.p.quote(symbol)["price"]           # network calls stay outside the transaction
         except Exception: return reject("Unknown symbol or no price available")
+        try: rate = self.rate(symbol)
+        except Exception: return reject("Couldn't get the dollar exchange rate. Try again in a minute.")
         if otype in ("SL", "SL-M"):
-            if side == "BUY" and trigger_price <= px: return reject(f"Trigger price must be above LTP (₹{px:.2f}) for a BUY stop-loss")
-            if side == "SELL" and trigger_price >= px: return reject(f"Trigger price must be below LTP (₹{px:.2f}) for a SELL stop-loss")
+            if side == "BUY" and trigger_price <= px: return reject(f"Trigger price must be above LTP ({cur}{px:.2f}) for a BUY stop-loss")
+            if side == "SELL" and trigger_price >= px: return reject(f"Trigger price must be below LTP ({cur}{px:.2f}) for a SELL stop-loss")
         if otype == "SL" and side == "BUY" and limit_price < trigger_price: return reject("Limit price must be ≥ trigger for BUY SL")
         if otype == "SL" and side == "SELL" and limit_price > trigger_price: return reject("Limit price must be ≤ trigger for SELL SL")
         with self.db.tx() as t:
@@ -103,24 +151,26 @@ class Engine:
             pq = pos["qty"] if pos else 0
             err = None
             if product == "CNC" and side == "SELL" and pq < qty:
-                err = f"Insufficient holdings: you hold {pq} of {symbol}. Short selling is only allowed in Intraday (MIS)."
+                err = f"Insufficient holdings: you hold {pq} of {symbol.removesuffix('.US')}. " + (
+                    "Short selling isn't available for US stocks." if us else "Short selling is only allowed in Intraday (MIS).")
             else:
-                need = self._required(symbol, side, qty, product, limit_price or trigger_price or px, pq)
+                need = self._required(symbol, side, qty, product, limit_price or trigger_price or px, pq, rate)
                 if need > acct["cash"] + 1e-6:
                     err = f"Insufficient funds: need ₹{need:,.2f}, available ₹{acct['cash']:,.2f}"
             status = "REJECTED" if err else "OPEN"
-            reason = err or ("" if self.is_open() else "After-market order: queued until the market opens")
+            reason = err or ("" if self.is_open(m) else
+                             f"After-market order: queued until the {'US' if us else 'Indian'} market opens")
             oid = t.one("INSERT INTO orders(user_id,ts,symbol,side,qty,product,type,limit_price,trigger_price,status,reason,tag) "
                         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
                         (uid, time.time(), symbol, side, qty, product, otype, limit_price, trigger_price, status, reason, tag))["id"]
-            if not err and self.is_open(): self._process_one(t, oid, px)
+            if not err and self.is_open(m): self._process_one(t, oid, px, rate)
             r = t.one("SELECT status, reason FROM orders WHERE id=?", (oid,))
         return {"id": oid, "status": r["status"], "reason": r["reason"]}
 
-    def _required(self, symbol, side, qty, product, price, pq):
-        """Cash needed (incl. estimated charges) for the part of the order that opens new exposure."""
+    def _required(self, symbol, side, qty, product, price, pq, rate=1.0):
+        """Rupees needed (incl. estimated charges) for the part of the order that opens new exposure."""
         if product == "CNC":
-            return price * qty + charges(side, price * qty, False, exch(symbol)) if side == "BUY" else 0.0
+            return price * qty * rate + self.fee(symbol, side, price * qty, qty, False, rate) if side == "BUY" else 0.0
         closing = min(abs(pq), qty) if pq * (1 if side == "BUY" else -1) < 0 else 0
         opening = qty - closing
         return price * opening / MIS_LEVERAGE + charges(side, price * qty, True, exch(symbol)) if opening else 0.0
@@ -129,10 +179,12 @@ class Engine:
         symbol, side, product = to_yahoo(symbol), side.upper(), product.upper()
         pos = self.db.one("SELECT qty FROM positions WHERE user_id=? AND symbol=? AND product=?", (uid, symbol, product))
         cash = self.db.val("SELECT cash FROM profiles WHERE user_id=?", (uid,))
-        v = price * qty
-        return {"value": round(v, 2), "charges": charges(side, v, product == "MIS", exch(symbol)),
-                "required": round(self._required(symbol, side, qty, product, price, pos["qty"] if pos else 0), 2),
-                "available": round(cash, 2)}
+        rate = self.rate(symbol); v = price * qty
+        out = {"value": round(v * rate, 2), "charges": self.fee(symbol, side, v, qty, product == "MIS", rate),
+               "required": round(self._required(symbol, side, qty, product, price, pos["qty"] if pos else 0, rate), 2),
+               "available": round(cash, 2)}
+        if is_us(symbol): out.update(value_usd=round(v, 2), fx=round(rate, 4), fx_fee_pct=round(US_FX_FEE * 100, 2))
+        return out
 
     # ---------- matching ----------
     def _evaluate(self, t, o, px):
@@ -148,29 +200,31 @@ class Engine:
         if (buy and px <= lp) or (not buy and px >= lp): return px
         return None
 
-    def _process_one(self, t, oid, px):
+    def _process_one(self, t, oid, px, rate=1.0):
         o = t.one("SELECT * FROM orders WHERE id=? AND status='OPEN'", (oid,))
         if not o: return
         fp = self._evaluate(t, o, px)
-        if fp is not None: self._execute(t, o, fp)
+        if fp is not None: self._execute(t, o, fp, rate)
 
-    def _execute(self, t, o, price):
-        """Fill an order. Caller holds the user's account lock inside transaction t."""
+    def _execute(self, t, o, price, rate=1.0):
+        """Fill an order. Caller holds the user's account lock inside transaction t.
+        Prices are in the stock's own currency; cash, charges and P&L are in rupees (rate converts)."""
         price = round(price, 2)
         uid, sym, prod, side, qty, oid = o["user_id"], o["symbol"], o["product"], o["side"], o["qty"], o["id"]
         def fail(reason): t.x("UPDATE orders SET status='REJECTED', reason=? WHERE id=?", (reason, oid))
         sgn = 1 if side == "BUY" else -1
-        row = t.one("SELECT qty, avg, margin FROM positions WHERE user_id=? AND symbol=? AND product=?", (uid, sym, prod))
-        pq, pa, pm = (row["qty"], row["avg"], row["margin"]) if row else (0, 0.0, 0.0)
-        value = price * qty; fee = charges(side, value, prod == "MIS", exch(sym))
+        row = t.one("SELECT qty, avg, margin, fx FROM positions WHERE user_id=? AND symbol=? AND product=?", (uid, sym, prod))
+        pq, pa, pm, pf = (row["qty"], row["avg"], row["margin"], row["fx"] or 1.0) if row else (0, 0.0, 0.0, 1.0)
+        value = price * qty; fee = self.fee(sym, side, value, qty, prod == "MIS", rate)
         cash = t.val("SELECT cash FROM profiles WHERE user_id=?", (uid,))
-        gross, nm, is_close = 0.0, 0.0, 0
+        gross, nm, is_close, nf = 0.0, 0.0, 0, pf
         if prod == "CNC":
             if side == "BUY":
-                nq = pq + qty; na = (pa * pq + value) / nq; cash -= value + fee
+                nq = pq + qty; na = (pa * pq + value) / nq; cash -= value * rate + fee
+                nf = (pa * pq * pf + value * rate) / (na * nq)          # average rupees-per-dollar paid
             else:
                 if pq < qty: return fail("Insufficient holdings")
-                gross = (price - pa) * qty; nq, na = pq - qty, pa; cash += value - fee; is_close = 1
+                gross = (price * rate - pa * pf) * qty; nq, na = pq - qty, pa; cash += value * rate - fee; is_close = 1
             if cash < -1e-6: return fail("Insufficient funds")
         else:
             cq = min(abs(pq), qty) if pq * sgn < 0 else 0
@@ -186,11 +240,11 @@ class Engine:
         if nq == 0:
             t.x("DELETE FROM positions WHERE user_id=? AND symbol=? AND product=?", (uid, sym, prod))
         else:
-            t.x("INSERT INTO positions VALUES(?,?,?,?,?,?) ON CONFLICT(user_id, symbol, product) "
-                "DO UPDATE SET qty=excluded.qty, avg=excluded.avg, margin=excluded.margin", (uid, sym, prod, nq, na, nm))
+            t.x("INSERT INTO positions(user_id,symbol,product,qty,avg,margin,fx) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id, symbol, product) "
+                "DO UPDATE SET qty=excluded.qty, avg=excluded.avg, margin=excluded.margin, fx=excluded.fx", (uid, sym, prod, nq, na, nm, nf))
         t.x("UPDATE profiles SET cash=? WHERE user_id=?", (cash, uid))
-        t.x("INSERT INTO fills(order_id,user_id,ts,symbol,product,side,qty,price,charges,realized,is_close) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-            (oid, uid, time.time(), sym, prod, side, qty, price, fee, gross - fee, is_close))
+        t.x("INSERT INTO fills(order_id,user_id,ts,symbol,product,side,qty,price,charges,realized,is_close,fx) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            (oid, uid, time.time(), sym, prod, side, qty, price, fee, gross - fee, is_close, rate))
         t.x("UPDATE orders SET status='FILLED', filled_price=? WHERE id=?", (price, oid))
 
     def cancel(self, uid, oid):
@@ -199,17 +253,21 @@ class Engine:
 
     # ---------- shared background work (one loop for all users) ----------
     def match_open_orders(self):
-        if not self.is_open(): return 0
-        opens = self.db.q("SELECT id, user_id, symbol FROM orders WHERE status='OPEN' ORDER BY id LIMIT 5000")
+        live = {m for m in MARKETS if self.is_open(m)}
+        if not live: return 0
+        opens = [o for o in self.db.q("SELECT id, user_id, symbol FROM orders WHERE status='OPEN' ORDER BY id LIMIT 5000")
+                 if mkt(o["symbol"]) in live]
         if not opens: return 0
-        quotes = self.p.quotes({o["symbol"] for o in opens})   # one fetch per symbol, shared by every user
+        syms = {o["symbol"] for o in opens}
+        quotes = self.p.quotes(syms | ({FX} if any(is_us(s) for s in syms) else set()))   # one fetch per symbol, shared by every user
+        usd = (quotes.get(FX) or {}).get("price")
         n = 0
         for o in opens:
-            q = quotes.get(o["symbol"])
-            if not q: continue
+            q = quotes.get(o["symbol"]); rate = usd if is_us(o["symbol"]) else 1.0
+            if not q or not rate: continue
             try:
                 with self.db.tx() as t:
-                    self._lock(t, o["user_id"]); self._process_one(t, o["id"], q["price"]); n += 1
+                    self._lock(t, o["user_id"]); self._process_one(t, o["id"], q["price"], rate); n += 1
             except Exception as e: print("match error", o["id"], e)
         return n
 
@@ -219,7 +277,7 @@ class Engine:
         now = datetime.now(IST)
         if market_open(now) and now.time() < SQUAREOFF: return
         with self.db.tx() as t:
-            if market_open(now):   # don't cancel after-market MIS orders queued for tomorrow
+            if market_open(now):   # don't cancel after-market MIS orders queued for tomorrow (MIS is India only)
                 t.x("UPDATE orders SET status='CANCELED', reason='Auto square-off' WHERE status='OPEN' AND product='MIS'")
         mis = self.db.q("SELECT * FROM positions WHERE product='MIS'")
         if not mis: return
@@ -238,13 +296,16 @@ class Engine:
 
     def value_all(self, kind=None):
         """Mark every account to market (for the leaderboard) and optionally record equity snapshots."""
-        pos = self.db.q("SELECT user_id, symbol, product, qty, avg, margin FROM positions")
-        quotes = self.p.quotes({p["symbol"] for p in pos}) if pos else {}
+        pos = self.db.q("SELECT user_id, symbol, product, qty, avg, margin, fx FROM positions")
+        syms = {p["symbol"] for p in pos}
+        quotes = self.p.quotes(syms | ({FX} if any(is_us(s) for s in syms) else set())) if pos else {}
+        usd = (quotes.get(FX) or {}).get("price")
         eq = {r["user_id"]: (r["cash"], r["last_equity"]) for r in self.db.q("SELECT user_id, cash, last_equity FROM profiles")}
         val = {u: c for u, (c, _) in eq.items()}
         for p in pos:
             ltp = quotes[p["symbol"]]["price"] if p["symbol"] in quotes else p["avg"]
-            val[p["user_id"]] = val.get(p["user_id"], 0) + (ltp * p["qty"] if p["product"] == "CNC" else p["margin"] + (ltp - p["avg"]) * p["qty"])
+            r = (usd or p["fx"]) if is_us(p["symbol"]) else 1.0
+            val[p["user_id"]] = val.get(p["user_id"], 0) + (ltp * p["qty"] * r if p["product"] == "CNC" else p["margin"] + (ltp - p["avg"]) * p["qty"])
         holders = {p["user_id"] for p in pos}
         now = time.time()
         with self.db.tx() as t:
@@ -262,7 +323,7 @@ class Engine:
     # ---------- watchlist ----------
     def wl_add(self, uid, symbol):
         y = to_yahoo(symbol)
-        if y.startswith("^"): return False
+        if y.startswith("^") or y.endswith("=X"): return False
         if self.db.val("SELECT COUNT(*) AS n FROM watchlist WHERE user_id=?", (uid,)) >= 50: raise Rejected("Watchlist is limited to 50 stocks")
         try: self.p.quote(y)
         except Exception: return False
@@ -302,15 +363,20 @@ class Engine:
                   "chg_pct": round((q["price"] / q["prev_close"] - 1) * 100, 2) if q["prev_close"] else 0} for s, q in Q.items()}
         positions, holdings = [], []
         hold_val = hold_cost = mis_margin = mis_unreal = day_pnl = 0.0
+        fxq = Q.get(FX)
         for p in pos:
             q = qd.get(p["symbol"]); ltp = q["price"] if q else p["avg"]; prev = q["prev"] if q else p["avg"]
-            cost = p["avg"] * abs(p["qty"]); unreal = (ltp - p["avg"]) * p["qty"]
+            # rupee values: US holdings are converted at today's rate (and yesterday's, for the day's change)
+            r_now, r_prev = ((fxq["price"], fxq["prev_close"]) if fxq else (p["fx"], p["fx"])) if is_us(p["symbol"]) else (1.0, 1.0)
+            cost = p["avg"] * abs(p["qty"]) * p["fx"]; value = ltp * p["qty"] * r_now
+            unreal = value - p["avg"] * p["qty"] * p["fx"]
             row = {"symbol": p["symbol"], "product": p["product"], "qty": p["qty"], "avg": round(p["avg"], 2), "ltp": ltp,
-                   "value": round(ltp * p["qty"], 2), "cost": round(cost, 2), "pnl": round(unreal, 2),
+                   "value": round(value, 2), "cost": round(cost, 2), "pnl": round(unreal, 2),
                    "pnl_pct": round(unreal / cost * 100, 2) if cost else 0, "day_chg_pct": q["chg_pct"] if q else 0}
+            if is_us(p["symbol"]): row.update(fx=round(r_now, 4), avg_fx=round(p["fx"], 4))
             if p["product"] == "CNC":
-                row["day_pnl"] = round((ltp - prev) * p["qty"], 2); holdings.append(row)
-                hold_val += ltp * p["qty"]; hold_cost += cost
+                row["day_pnl"] = round((ltp * r_now - prev * r_prev) * p["qty"], 2); holdings.append(row)
+                hold_val += value; hold_cost += cost
             else:
                 row["day_pnl"] = row["pnl"]; row["margin"] = round(p["margin"], 2); positions.append(row)
                 mis_margin += p["margin"]; mis_unreal += unreal
@@ -319,12 +385,13 @@ class Engine:
         cash, start = acct["cash"], acct["start_cash"]
         equity = round(cash + hold_val + mis_margin + mis_unreal, 2)
         now = time.time()
-        if pos and self.is_open() and now - self._snap.get(uid, 0) > INTRADAY_SNAP_EVERY:
+        if pos and self.any_open() and now - self._snap.get(uid, 0) > INTRADAY_SNAP_EVERY:
             with self.db.tx() as t: t.x("INSERT INTO snapshots VALUES(?,?,?,'I')", (uid, now, equity))
             self._snap[uid] = now
         for r in orders + fills: r.pop("user_id", None)
         if hist == token: orders = fills = None          # unchanged since the browser's last copy
-        return {"market_open": self.is_open(), "now": now, "quotes": qd, "watchlist": wl, "display_name": acct["display_name"],
+        markets = {m: {"open": self.is_open(m), "next": None if self.is_open(m) else next_open(m)} for m in MARKETS}
+        return {"market_open": self.any_open(), "markets": markets, "now": now, "quotes": qd, "watchlist": wl, "display_name": acct["display_name"],
                 "indices": {k: {"name": v, **qd[k]} for k, v in INDICES.items() if k in qd},
                 "funds": {"equity": equity, "available": round(cash, 2), "margin_used": round(mis_margin, 2),
                           "holdings_value": round(hold_val, 2), "invested": round(hold_cost, 2), "start": start,

@@ -2,7 +2,8 @@
 # only execute while it is awake. This pings the site every 10 minutes, all day, so it never sleeps.
 # One always-on service uses ~744 of the 750 free instance hours Render gives each month, so this
 # only fits if it is your only free Render web service. To ping during market hours only, use:
-#   cron: "*/10 3-10 * * 1-5"   (UTC; = 09:00-15:45 IST, Mon-Fri)
+#   cron: "*/10 3-10 * * 1-5"         (UTC; Indian market only: 09:00-15:45 IST, Mon-Fri)
+#   cron: "*/10 3-10,13-20 * * 1-5"   (UTC; Indian and US markets, ~380 hours a month)
 # Setup: repo Settings → Secrets and variables → Actions → Variables → New: SITE_URL = https://your-app.onrender.com
 # The reply includes db_ms: the time for one trip to the database. Above ~50 ms, the web server and
 # the database are in different regions, and every page load pays for it.

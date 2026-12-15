@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS profiles(
 CREATE TABLE IF NOT EXISTS positions(
     user_id TEXT NOT NULL, symbol TEXT NOT NULL, product TEXT NOT NULL, qty INTEGER NOT NULL,
     avg DOUBLE PRECISION NOT NULL, margin DOUBLE PRECISION NOT NULL DEFAULT 0,
+    fx DOUBLE PRECISION NOT NULL DEFAULT 1,
     PRIMARY KEY(user_id, symbol, product));
 CREATE TABLE IF NOT EXISTS orders(
     id {ID}, user_id TEXT NOT NULL, ts DOUBLE PRECISION, symbol TEXT, side TEXT, qty INTEGER,
@@ -25,7 +26,7 @@ CREATE INDEX IF NOT EXISTS orders_status ON orders(status);
 CREATE TABLE IF NOT EXISTS fills(
     id {ID}, order_id BIGINT, user_id TEXT NOT NULL, ts DOUBLE PRECISION, symbol TEXT, product TEXT,
     side TEXT, qty INTEGER, price DOUBLE PRECISION, charges DOUBLE PRECISION,
-    realized DOUBLE PRECISION, is_close INTEGER);
+    realized DOUBLE PRECISION, is_close INTEGER, fx DOUBLE PRECISION DEFAULT 1);
 CREATE INDEX IF NOT EXISTS fills_user ON fills(user_id, id);
 CREATE TABLE IF NOT EXISTS watchlist(
     user_id TEXT NOT NULL, symbol TEXT NOT NULL, pos INTEGER, PRIMARY KEY(user_id, symbol));
@@ -35,6 +36,11 @@ CREATE INDEX IF NOT EXISTS snapshots_user ON snapshots(user_id, ts);
 """
 
 TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots")
+
+# Columns added after the first release. Databases created earlier get them on startup.
+# fx: rupees per unit of the stock's currency (1 for Indian stocks; the dollar rate for US stocks).
+#   positions.fx is the average rate the holding was bought at; fills.fx the rate of that trade.
+MIGRATIONS = [("positions", "fx", "DOUBLE PRECISION NOT NULL DEFAULT 1"), ("fills", "fx", "DOUBLE PRECISION DEFAULT 1")]
 
 class _Tx:
     def __init__(self, cur, pg): self.cur, self.pg = cur, pg
@@ -74,6 +80,11 @@ class DB:
         with self.tx() as t:
             for stmt in SCHEMA.replace("{ID}", ident).split(";"):
                 if stmt.strip(): t.x(stmt)
+            for table, col, decl in MIGRATIONS:
+                cols = ({r["name"] for r in t.q("SELECT column_name AS name FROM information_schema.columns "
+                                                 "WHERE table_schema=current_schema() AND table_name=?", (table,))} if self.pg
+                        else {r["name"] for r in t.q(f"PRAGMA table_info({table})")})
+                if col not in cols: t.x(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
             if self.pg:
                 # Supabase exposes the public schema through its REST API using the public anon key.
                 # RLS with no policies blocks that API completely; this server's own connection owns the
