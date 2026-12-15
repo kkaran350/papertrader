@@ -1,0 +1,100 @@
+"""Tiny database layer that runs the same SQL on SQLite (local dev) and Postgres (production).
+
+Write SQL with `?` placeholders; they are converted to `%s` for Postgres.
+Use `with db.tx() as t:` for anything that changes data.
+"""
+import os, sqlite3, threading
+from contextlib import contextmanager
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS profiles(
+    user_id TEXT PRIMARY KEY, email TEXT, display_name TEXT,
+    cash DOUBLE PRECISION NOT NULL, start_cash DOUBLE PRECISION NOT NULL,
+    on_leaderboard INTEGER NOT NULL DEFAULT 1, last_equity DOUBLE PRECISION,
+    created_at DOUBLE PRECISION, last_seen DOUBLE PRECISION);
+CREATE TABLE IF NOT EXISTS positions(
+    user_id TEXT NOT NULL, symbol TEXT NOT NULL, product TEXT NOT NULL, qty INTEGER NOT NULL,
+    avg DOUBLE PRECISION NOT NULL, margin DOUBLE PRECISION NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_id, symbol, product));
+CREATE TABLE IF NOT EXISTS orders(
+    id {ID}, user_id TEXT NOT NULL, ts DOUBLE PRECISION, symbol TEXT, side TEXT, qty INTEGER,
+    product TEXT, type TEXT, limit_price DOUBLE PRECISION, trigger_price DOUBLE PRECISION,
+    status TEXT, reason TEXT, filled_price DOUBLE PRECISION, tag TEXT);
+CREATE INDEX IF NOT EXISTS orders_user ON orders(user_id, id);
+CREATE INDEX IF NOT EXISTS orders_status ON orders(status);
+CREATE TABLE IF NOT EXISTS fills(
+    id {ID}, order_id BIGINT, user_id TEXT NOT NULL, ts DOUBLE PRECISION, symbol TEXT, product TEXT,
+    side TEXT, qty INTEGER, price DOUBLE PRECISION, charges DOUBLE PRECISION,
+    realized DOUBLE PRECISION, is_close INTEGER);
+CREATE INDEX IF NOT EXISTS fills_user ON fills(user_id, id);
+CREATE TABLE IF NOT EXISTS watchlist(
+    user_id TEXT NOT NULL, symbol TEXT NOT NULL, pos INTEGER, PRIMARY KEY(user_id, symbol));
+CREATE TABLE IF NOT EXISTS snapshots(
+    user_id TEXT NOT NULL, ts DOUBLE PRECISION NOT NULL, equity DOUBLE PRECISION, kind TEXT);
+CREATE INDEX IF NOT EXISTS snapshots_user ON snapshots(user_id, ts);
+"""
+
+TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots")
+
+class _Tx:
+    def __init__(self, cur, pg): self.cur, self.pg = cur, pg
+    def _sql(self, sql): return sql.replace("?", "%s") if self.pg else sql
+    def x(self, sql, params=()):
+        self.cur.execute(self._sql(sql), params); return self.cur
+    def q(self, sql, params=()):
+        self.cur.execute(self._sql(sql), params)
+        rows = self.cur.fetchall()
+        return [dict(r) for r in rows]
+    def one(self, sql, params=()):
+        r = self.q(sql, params); return r[0] if r else None
+    def val(self, sql, params=()):
+        r = self.one(sql, params); return next(iter(r.values())) if r else None
+
+class DB:
+    def __init__(self, url=None):
+        url = url or os.getenv("DATABASE_URL") or "sqlite:///paper.db"
+        self.pg = url.startswith(("postgres://", "postgresql://"))
+        self.lock = threading.RLock()
+        if self.pg:
+            from psycopg.rows import dict_row
+            from psycopg_pool import ConnectionPool
+            self.pool = ConnectionPool(url, min_size=1, max_size=int(os.getenv("DB_POOL", "5")),
+                                       kwargs={"row_factory": dict_row, "autocommit": False}, open=True)
+            ident = "BIGSERIAL PRIMARY KEY"
+        else:
+            path = url.split("sqlite:///", 1)[-1] or ":memory:"
+            self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA journal_mode=WAL"); self.conn.execute("PRAGMA busy_timeout=5000")
+            ident = "INTEGER PRIMARY KEY AUTOINCREMENT"
+        with self.tx() as t:
+            for stmt in SCHEMA.replace("{ID}", ident).split(";"):
+                if stmt.strip(): t.x(stmt)
+            if self.pg:
+                # Supabase exposes the public schema through its REST API using the public anon key.
+                # RLS with no policies blocks that API completely; this server's own connection owns the
+                # tables and is unaffected. Without this, anyone could read every user's data.
+                for tb in TABLES: t.x(f"ALTER TABLE {tb} ENABLE ROW LEVEL SECURITY")
+
+    @contextmanager
+    def tx(self):
+        """One transaction. SQLite serialises through a lock; Postgres uses a pooled connection."""
+        if self.pg:
+            with self.pool.connection() as conn:   # commits on success, rolls back on error
+                with conn.cursor() as cur:
+                    yield _Tx(cur, True)
+        else:
+            with self.lock:
+                cur = self.conn.cursor(); cur.execute("BEGIN IMMEDIATE")
+                try:
+                    yield _Tx(cur, False); cur.execute("COMMIT")
+                except BaseException:
+                    cur.execute("ROLLBACK"); raise
+
+    # read-only helpers
+    def q(self, sql, params=()):
+        with self.tx() as t: return t.q(sql, params)
+    def one(self, sql, params=()):
+        with self.tx() as t: return t.one(sql, params)
+    def val(self, sql, params=()):
+        with self.tx() as t: return t.val(sql, params)

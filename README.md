@@ -1,26 +1,69 @@
-# NSE/BSE Paper Trader
+# PaperTrader: NSE/BSE paper trading
 
-Paper trading for Indian equities (NSE and BSE) with live (delayed) prices, P&L, and realistic charges.
+A free website where people sign up and practise trading Indian stocks (NSE and BSE) with ₹10 lakh of virtual money.
 
-**Features:** watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · price charts · equity curve · analytics · light/dark theme.
+**Features:** email/Google login · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
 
-Prices come from Yahoo Finance via `yfinance` (free, unofficial, delayed). Charges are approximate; verify against your broker.
+## How it works
+```
+Browser (static/app.js)  ──login──▶  Supabase Auth  (email/password, Google, password reset)
+        │  JWT in every request
+        ▼
+FastAPI server (app.py)  ──verifies JWT──▶ engine.py (orders, fills, P&L per user)
+        │                                       │
+        │  one background worker for all users: │  matches resting orders, 15:15 square-off,
+        │  marks accounts to market, snapshots  │  leaderboard values
+        ▼                                       ▼
+Market data (data.py, Yahoo, delayed)    Postgres (Supabase), SQLite locally
+```
+One server process does all background work, so run **one instance** (the free plan does).
 
-## Run locally
+## Run locally (no accounts needed)
 ```bash
 pip install -r requirements.txt
-python -m uvicorn app:app --port 8000
+AUTH_MODE=dev MOCK=1 ANYTIME=1 python -m uvicorn app:app --port 8000
 ```
-Open http://localhost:8000. For testing outside market hours with fake prices: `MOCK=1 ANYTIME=1`.
+Open http://localhost:8000 and log in with any email. `MOCK=1` uses fake prices and `ANYTIME=1` ignores market hours; drop both for real prices. On Windows `cmd`, set each variable first with `set AUTH_MODE=dev` and so on.
 
-## Deploy
-This is a Python (FastAPI) server, so it can't run on GitHub Pages (static only). Deploy from this repo to any host that runs Docker or Python:
+Tests: `pip install pytest && pytest -q tests` (add `TEST_PG_URL=postgresql://...` to also test on Postgres).
 
-- **Render:** New → Blueprint → select this repo (uses `render.yaml`).
-- **Railway / Fly.io / any Docker host:** build the `Dockerfile`; it listens on `$PORT`.
-- Set `DB_PATH` to a persistent disk path, otherwise data resets on each deploy.
+## Deploy for free: Supabase + Render
 
-There is no login: anyone with the URL can trade on the same virtual account, so keep it private or add authentication before sharing.
+### 1. Supabase (login + database)
+1. Create a free project at https://supabase.com.
+2. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key**. If your project still shows a legacy **JWT secret**, copy it too.
+3. **Connect** (top bar) → **Session pooler** → copy the connection string and put your database password in it. Use the pooler, not "Direct connection" (Render can't reach Supabase's IPv6-only direct address).
+4. **Authentication → Sign In / Providers**: Email is on by default. To offer Google, enable it there and follow Supabase's guide to create a Google OAuth client.
+5. **Authentication → Emails → SMTP settings**: Supabase's built-in email sender only sends a handful of emails per hour, enough for testing only. Before launch, connect a free SMTP provider (such as Resend or Brevo) so sign-up confirmations and password resets arrive.
+
+The server creates its tables on first start and turns on Row Level Security for them. That blocks Supabase's public REST API from reading user data; the server's own connection is unaffected.
+
+### 2. Render (the website)
+1. https://render.com → **New → Blueprint** → choose this repo. It reads `render.yaml`.
+2. Fill in `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, plus `SUPABASE_JWT_SECRET` (legacy projects only) and `SUPABASE_SERVICE_ROLE_KEY` (optional: lets *Delete account* also remove the login; keep it secret).
+3. Deploy, then copy your site URL (e.g. `https://papertrader.onrender.com`).
+
+### 3. Connect them
+- Supabase → **Authentication → URL Configuration**: set **Site URL** to your Render URL and add it under **Redirect URLs**.
+- GitHub repo → **Settings → Secrets and variables → Actions → Variables** → add `SITE_URL` = your Render URL. The `keep-alive` workflow then pings the site every 10 minutes during market hours, because the free Render plan sleeps after ~15 idle minutes and resting orders only execute while it's awake.
+
+### 4. Before going public
+- Fill in the `[PLACEHOLDERS]` in `static/terms.html` and `static/privacy.html` (your name, contact email, city, date).
+- Market data: Yahoo prices are unofficial and their terms don't permit public redistribution. For a public site, plan for a licensed data feed.
+
+### Free-tier limits (check current pricing pages)
+- Render free: sleeps when idle (first visit takes ~30-60 s), limited CPU/RAM and monthly hours.
+- Supabase free: 500 MB database; projects with no activity for a week are paused.
+- When you outgrow them: a small always-on Render instance plus Supabase Pro is roughly $10-30/month.
 
 ## Environment variables
-`PORT` · `DB_PATH` (SQLite file) · `MOCK=1` (fake prices) · `ANYTIME=1` (ignore market hours)
+| Variable | Purpose |
+|---|---|
+| `AUTH_MODE` | `supabase` (default) or `dev` (local only, no passwords) |
+| `DATABASE_URL` | Postgres URL; defaults to `sqlite:///paper.db` |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Login (both are safe to expose to browsers) |
+| `SUPABASE_JWT_SECRET` | Only for projects on the legacy HS256 JWT secret |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional, server-side only: deletes logins on account deletion |
+| `MOCK=1`, `ANYTIME=1` | Fake prices / ignore market hours (testing) |
+
+Charges are approximate and prices may be delayed. Virtual money only; not investment advice.

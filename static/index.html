@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperTrader: practice NSE/BSE trading with virtual money</title>
+<meta name="description" content="Practice trading Indian stocks on NSE and BSE with ₹10 lakh of virtual money. Live prices, intraday and delivery, P&L and a leaderboard.">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+</head><body>
+
+<!-- ============ login / sign-up ============ -->
+<section class="auth" id="auth" hidden>
+  <div>
+    <div class="card authcard">
+      <div class="logo" style="margin-bottom:18px">📈 Paper<span>Trader</span> <span class="mut" style="font-weight:500">NSE · BSE</span></div>
+      <div id="authview"></div>
+    </div>
+    <p class="disclaimer">Practice with virtual money. No real trades are placed and no real money is involved. Prices may be delayed. Not investment advice.<br><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>
+  </div>
+</section>
+
+<!-- ============ app ============ -->
+<div id="app" hidden>
+<header>
+  <div class="logo">📈 Paper<span>Trader</span> <span class="mut" style="font-weight:500">NSE · BSE</span></div>
+  <div class="idx" id="idx"></div>
+  <span class="pill" id="mkt"><i class="dot"></i><span>…</span></span>
+  <span class="mut num" id="clock"></span>
+  <button id="theme" title="Toggle light/dark theme">🌓</button>
+  <div class="um"><button id="umbtn"><span class="avatar" id="av">?</span><span id="uname">Account</span> ▾</button>
+    <div class="menu" id="menu" hidden><div class="who" id="uemail"></div>
+      <button data-a="profile">Profile &amp; settings</button><button data-a="lbtab">Leaderboard</button><button data-a="logout">Log out</button></div></div>
+</header>
+
+<div class="wrap">
+  <aside class="card side">
+    <div class="searchbox"><input id="q" placeholder="Search stocks, e.g. RELIANCE, XTRANET" autocomplete="off"><div class="results" id="results" hidden></div></div>
+    <div class="wl-head"><span>Watchlist <span id="wlcount"></span></span><span>LTP · Chg%</span></div>
+    <div class="wl" id="wl"></div>
+  </aside>
+  <main>
+    <div id="banner"></div>
+    <div class="stats" id="stats"></div>
+    <div class="card panel"><h3>Portfolio value <span class="mut" style="font-weight:400" id="eqnote"></span></h3><canvas id="eqc" height="170"></canvas></div>
+    <div class="card panel"><div class="tabs" id="tabs"></div><div class="tbl" id="tbl"></div></div>
+  </main>
+</div>
+<footer>Virtual money for practice only · Prices may be delayed · Not investment advice · <a href="/terms">Terms</a> <a href="/privacy">Privacy</a></footer>
+</div>
+
+<div class="back" id="back"><div class="modal" id="modal"></div></div>
+<div id="toasts"></div>
+<script type="module" src="/static/app.js"></script>
+</body></html>

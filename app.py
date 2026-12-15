@@ -1,59 +1,173 @@
-import os, threading, time
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
-from pydantic import BaseModel
-from data import get_provider, INDICES
-from engine import Engine
+import os, re, time, threading
+from collections import defaultdict, deque
+from datetime import datetime
+from fastapi import FastAPI, HTTPException, Depends, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, field_validator
+import httpx
+import auth
+from data import get_provider
+from db import DB
+from engine import Engine, Rejected, IST, market_open, today_ist
 from symbols import search as sym_search
 
-eng = Engine(get_provider(), db=os.getenv("DB_PATH", "paper_v2.db"), enforce_hours=os.getenv("ANYTIME") != "1")
-app = FastAPI(title="NSE/BSE Paper Trader")
+HERE = os.path.dirname(os.path.abspath(__file__))
+SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
+SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
+SERVICE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+SYMBOL_RE = re.compile(r"^(NSE:|BSE:)?[A-Z0-9&\-]{1,20}(\.NS|\.BO)?$", re.I)
+NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{3,24}$")
 
-def loop():
-    n = 0
+db = DB()
+eng = Engine(get_provider(), db, enforce_hours=os.getenv("ANYTIME") != "1")
+app = FastAPI(title="NSE/BSE Paper Trader", docs_url=None, redoc_url=None)
+if auth.MODE == "dev": print("WARNING: AUTH_MODE=dev - anyone can log in as anyone. Local use only.")
+
+# ---------- one background worker for all users ----------
+def worker():
+    last = defaultdict(float); daily_done = None
     while True:
         try:
-            eng.process_open_orders()
-            if n % 6 == 0: eng.dashboard()      # keeps the equity curve ticking with the browser closed
-        except Exception as e: print("loop error:", e)
-        n += 1; time.sleep(5)
-threading.Thread(target=loop, daemon=True).start()
+            now = time.time()
+            eng.match_open_orders()
+            eng.squareoff()
+            if now - last["value"] >= 60:
+                is_open = eng.is_open()
+                kind = "I" if is_open and now - last["snap"] >= 300 else None
+                if not market_open() and datetime.now(IST).hour >= 16 and daily_done != today_ist():
+                    kind, daily_done = "D", today_ist()          # end-of-day snapshot
+                eng.value_all(kind); last["value"] = now
+                if kind == "I": last["snap"] = now
+            if now - last["prune"] >= 3600: eng.prune(); last["prune"] = now
+        except Exception as e: print("worker error:", e)
+        time.sleep(5)
+threading.Thread(target=worker, daemon=True).start()
 
+# ---------- security: headers + rate limits ----------
+CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; "
+       f"img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net {SUPABASE_URL}; frame-ancestors 'none'; base-uri 'self'")
+@app.middleware("http")
+async def headers(request: Request, call_next):
+    r = await call_next(request)
+    r.headers.update({"Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+                      "Referrer-Policy": "strict-origin-when-cross-origin"})
+    if request.url.path.startswith("/api/"): r.headers["Cache-Control"] = "no-store"
+    return r
+
+_hits, _hl = defaultdict(deque), threading.Lock()
+def limit(key, n, per=60):
+    now = time.time()
+    with _hl:
+        d = _hits[key]
+        while d and d[0] < now - per: d.popleft()
+        if len(d) >= n: raise HTTPException(429, "Too many requests, slow down a little")
+        d.append(now)
+
+def user(request: Request):
+    h = request.headers.get("authorization", "")
+    try: u = auth.verify(h[7:] if h.lower().startswith("bearer ") else "")
+    except auth.AuthError as e: raise HTTPException(401, str(e))
+    limit(("all", u["id"]), 300)
+    eng.ensure_profile(u["id"], u.get("email"))
+    return u
+
+def check_symbol(s):
+    if not SYMBOL_RE.match(s or ""): raise HTTPException(400, "Invalid symbol")
+    return s.upper()
+
+# ---------- models ----------
 class Order(BaseModel):
-    symbol: str; side: str; qty: int; product: str = "CNC"; type: str = "MARKET"
-    limit_price: float | None = None; trigger_price: float | None = None
+    symbol: str; side: str; qty: int = Field(gt=0, le=1_000_000); product: str = "CNC"; type: str = "MARKET"
+    limit_price: float | None = Field(None, gt=0, le=10_000_000); trigger_price: float | None = Field(None, gt=0, le=10_000_000)
 class Reset(BaseModel):
-    capital: float = 1_000_000
+    capital: float = Field(1_000_000, ge=10_000, le=100_000_000)
+class Profile(BaseModel):
+    display_name: str | None = None; on_leaderboard: bool | None = None
+    @field_validator("display_name")
+    @classmethod
+    def ok_name(cls, v):
+        if v is not None and not NAME_RE.match(v.strip()): raise ValueError("3-24 characters: letters, numbers, space, _ . -")
+        return v.strip() if v else v
 
+# ---------- public routes ----------
+@app.get("/api/health")
+def health(): return {"ok": True, "market_open": market_open()}
+@app.get("/api/config")
+def config(): return {"auth_mode": auth.MODE, "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}
+app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
+for page in ("terms", "privacy"):
+    app.add_api_route(f"/{page}", (lambda p=page: FileResponse(os.path.join(HERE, "static", f"{p}.html"))), methods=["GET"])
 @app.get("/")
-def index(): return FileResponse(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"))
+def index(): return FileResponse(os.path.join(HERE, "static", "index.html"))
+
+# ---------- user routes ----------
 @app.get("/api/dashboard")
-def dashboard(extra: str = ""): return eng.dashboard([s for s in extra.split(",") if s])
+def dashboard(extra: str = "", u=Depends(user)):
+    return eng.dashboard(u["id"], [check_symbol(s) for s in extra.split(",") if s][:5])
 @app.get("/api/quote")
-def quote(symbol: str):
-    try: return eng.p.quote(symbol)
+def quote(symbol: str, u=Depends(user)):
+    limit(("q", u["id"]), 60)
+    try: return eng.p.quote(check_symbol(symbol))
+    except HTTPException: raise
     except Exception: raise HTTPException(404, f"No price for {symbol}")
 @app.get("/api/history")
-def history(symbol: str, range: str = "1D"):
-    try: return eng.p.history(symbol, range)
+def history(symbol: str, range: str = "1D", u=Depends(user)):
+    limit(("q", u["id"]), 60)
+    if range not in ("1D", "5D", "1M", "6M", "1Y"): raise HTTPException(400, "Bad range")
+    try: return eng.p.history(check_symbol(symbol), range)
+    except HTTPException: raise
     except Exception: raise HTTPException(404, "No chart data")
 @app.get("/api/search")
-def search(q: str): return sym_search(q)
+def search(q: str, u=Depends(user)): return sym_search(q[:30])
 @app.get("/api/estimate")
-def estimate(symbol: str, side: str, qty: int, price: float, product: str): return eng.estimate(symbol, side, qty, price, product)
+def estimate(symbol: str, side: str, qty: int, price: float, product: str, u=Depends(user)):
+    if side.upper() not in ("BUY", "SELL") or product.upper() not in ("CNC", "MIS") or not (0 < qty <= 1_000_000) or not (0 < price <= 1e7):
+        raise HTTPException(400, "Bad estimate request")
+    return eng.estimate(u["id"], check_symbol(symbol), side, qty, price, product)
 @app.post("/api/order")
-def order(o: Order): return eng.place(o.symbol, o.side, o.qty, o.product, o.type, o.limit_price, o.trigger_price)
+def order(o: Order, u=Depends(user)):
+    limit(("order", u["id"]), 30)
+    return eng.place(u["id"], check_symbol(o.symbol), o.side, o.qty, o.product, o.type, o.limit_price, o.trigger_price)
 @app.delete("/api/order/{oid}")
-def cancel(oid: int): eng.cancel(oid); return {"ok": True}
+def cancel(oid: int, u=Depends(user)): eng.cancel(u["id"], oid); return {"ok": True}
 @app.post("/api/watchlist/{symbol}")
-def wl_add(symbol: str):
-    if not eng.wl_add(symbol): raise HTTPException(404, "Unknown symbol")
+def wl_add(symbol: str, u=Depends(user)):
+    limit(("q", u["id"]), 60)
+    try: ok = eng.wl_add(u["id"], check_symbol(symbol))
+    except Rejected as e: raise HTTPException(400, str(e))
+    if not ok: raise HTTPException(404, "Unknown symbol")
     return {"ok": True}
 @app.delete("/api/watchlist/{symbol}")
-def wl_del(symbol: str): eng.wl_remove(symbol); return {"ok": True}
+def wl_del(symbol: str, u=Depends(user)): eng.wl_remove(u["id"], check_symbol(symbol)); return {"ok": True}
 @app.get("/api/equity")
-def equity(): return eng.equity_curve()
+def equity(u=Depends(user)): return eng.equity_curve(u["id"])
 @app.get("/api/analytics")
-def analytics(): return eng.analytics()
+def analytics(u=Depends(user)): return eng.analytics(u["id"])
+@app.get("/api/leaderboard")
+def leaderboard(u=Depends(user)): return eng.leaderboard(u["id"])
+@app.get("/api/profile")
+def get_profile(u=Depends(user)): return {**eng.profile(u["id"]), "email": u.get("email")}
+@app.put("/api/profile")
+def put_profile(p: Profile, u=Depends(user)):
+    try: eng.update_profile(u["id"], p.display_name, p.on_leaderboard)
+    except Rejected as e: raise HTTPException(400, str(e))
+    return {"ok": True}
 @app.post("/api/reset")
-def reset(r: Reset): eng.reset(r.capital); return {"ok": True}
+def reset(r: Reset, u=Depends(user)):
+    limit(("reset", u["id"]), 5, 3600); eng.reset(u["id"], r.capital); return {"ok": True}
+@app.delete("/api/account")
+def delete_account(u=Depends(user)):
+    """Deletes all trading data, then the login itself (needs SUPABASE_SERVICE_ROLE_KEY on the server)."""
+    eng.delete_user(u["id"])
+    login_deleted = False
+    if auth.MODE != "dev" and SERVICE_KEY and SUPABASE_URL:
+        r = httpx.delete(f"{SUPABASE_URL}/auth/v1/admin/users/{u['id']}",
+                         headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}, timeout=10)
+        login_deleted = r.status_code in (200, 204)
+    return {"ok": True, "login_deleted": login_deleted}
+
+@app.exception_handler(Exception)
+async def on_error(request: Request, exc: Exception):
+    print("unhandled error:", repr(exc))
+    return JSONResponse({"detail": "Something went wrong on the server"}, status_code=500)
