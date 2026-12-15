@@ -27,27 +27,95 @@ class Provider:
         return out
 
 class YahooProvider(Provider):
-    """Free, unofficial, typically delayed. Fine for learning."""
+    """Free, unofficial, typically delayed. Fine for learning.
+
+    Prices for many stocks come from one Yahoo "spark" request (up to 20 symbols each) instead of
+    several requests per stock. quotes() never makes a page wait for prices it already has: a price
+    older than ttl is returned at once and refreshed in the background (stale-while-revalidate).
+    """
+    SPARK = "https://query1.finance.yahoo.com/v7/finance/spark?symbols={}&range=5d&interval=1d"
+    MAX_STALE = 600                         # after this, wait for a fresh price instead of showing an old one
+
     def __init__(self, ttl=5):
         self.ttl, self.cache, self.hcache, self.lock = ttl, {}, {}, threading.Lock()
-    def quote(self, sym):
+        self.refreshing, self.bg = set(), ThreadPoolExecutor(1, thread_name_prefix="prices")
+
+    def _spark(self, ys):
+        """Fetch prices for up to 20 Yahoo symbols in one request."""
+        import json, urllib.parse, yfinance as yf
+        url = self.SPARK.format(",".join(urllib.parse.quote(y, safe="") for y in ys))
+        res = (json.loads(yf.Ticker(ys[0])._data.cache_get(url=url).text).get("spark") or {}).get("result") or []
+        out, now = {}, time.time()
+        for r in res:
+            try:
+                x = r["response"][0]; m = x["meta"]; price = float(m["regularMarketPrice"])
+                closes = [c for c in ((x.get("indicators") or {}).get("quote") or [{}])[0].get("close") or [] if c]
+                pct = m.get("regularMarketChangePercent")   # Yahoo's own day change: matches yesterday's close
+                prev = price / (1 + pct / 100) if pct is not None and pct > -100 else (closes[-2] if len(closes) > 1 else price)
+                g = lambda k: float(m[k]) if m.get(k) else None
+                out[r["symbol"].upper()] = {"symbol": r["symbol"].upper(), "price": price, "prev_close": prev, "open": None,
+                                            "high": g("regularMarketDayHigh") or price, "low": g("regularMarketDayLow") or price,
+                                            "w52_high": g("fiftyTwoWeekHigh"), "w52_low": g("fiftyTwoWeekLow"), "ts": now}
+            except (KeyError, IndexError, TypeError, ValueError):
+                continue
+        return out
+
+    def _fast(self, y):
+        """Old per-stock way, used only if the batch request fails."""
         import yfinance as yf
+        fi = yf.Ticker(y).fast_info
+        g = lambda k, d=None: (float(fi[k]) if fi[k] is not None else d)
+        price = g("last_price")
+        if not price or price != price: raise ValueError("no price")
+        return {"symbol": y, "price": price, "prev_close": g("previous_close", price), "open": g("open", price),
+                "high": g("day_high", price), "low": g("day_low", price), "ts": time.time()}
+
+    def _fetch(self, ys):
+        """Fresh prices for these Yahoo symbols, stored in the cache. Missing ones are simply left out."""
+        ys, got = list(ys), {}
+        for i in range(0, len(ys), 20):
+            chunk = ys[i:i + 20]
+            try: got.update(self._spark(chunk))
+            except Exception:
+                for y in chunk:
+                    try: got[y] = self._fast(y)
+                    except Exception: pass
+        with self.lock: self.cache.update(got)
+        return got
+
+    def _refresh_later(self, ys):
+        with self.lock:
+            ys = [y for y in ys if y not in self.refreshing]
+            self.refreshing.update(ys)
+        if not ys: return
+        def run():
+            try: self._fetch(ys)
+            finally:
+                with self.lock: self.refreshing.difference_update(ys)
+        self.bg.submit(run)
+
+    def quotes(self, syms):
+        ys, now, out, stale, missing = {to_yahoo(s) for s in syms}, time.time(), {}, [], []
+        with self.lock:
+            for y in ys:
+                c = self.cache.get(y); age = now - c["ts"] if c else None
+                if c and age < self.MAX_STALE: out[y] = c
+                if not c or age >= self.ttl: (stale if c and age < self.MAX_STALE else missing).append(y)
+        if missing: out.update(self._fetch(missing))
+        if stale: self._refresh_later(stale)
+        return out
+
+    def quote(self, sym):
+        """One price, fresh within ttl (used when placing orders)."""
         y = to_yahoo(sym)
         with self.lock:
             c = self.cache.get(y)
             if c and time.time() - c["ts"] < self.ttl: return c
-        try:
-            fi = yf.Ticker(y).fast_info
-            g = lambda k, d=None: (float(fi[k]) if fi[k] is not None else d)
-            price = g("last_price"); prev = g("previous_close", price)
-            q = {"symbol": y, "price": price, "prev_close": prev, "open": g("open", price),
-                 "high": g("day_high", price), "low": g("day_low", price), "ts": time.time()}
-            if not price or price != price: raise ValueError("no price")
-        except Exception:
-            if c and time.time() - c["ts"] < 3600: return c   # serve stale on transient failure
-            raise
-        with self.lock: self.cache[y] = q
-        return q
+        q = self._fetch([y]).get(y)
+        if q: return q
+        if c and time.time() - c["ts"] < 3600: return c   # serve stale on transient failure
+        raise ValueError(f"No price for {y}")
+
     def history(self, sym, rng="1D"):
         import yfinance as yf
         y = to_yahoo(sym); key = (y, rng)

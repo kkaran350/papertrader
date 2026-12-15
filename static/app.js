@@ -39,6 +39,9 @@ function loading(on) {
   else $('#progress').classList.remove('on');
 }
 
+/* app files are kept in the browser by a service worker, so the next visit opens instantly */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
 /* ---------- auth ---------- */
 let cfg;
 try { cfg = await (await fetch('/api/config')).json(); }
@@ -56,15 +59,16 @@ async function token() {
   return localStorage.devEmail ? 'dev:' + localStorage.devEmail : null;
 }
 async function api(u, o = {}) {
-  loading(true);
+  const {quiet, ...opt} = o;            // quiet: background refresh, no progress bar
+  if (!quiet) loading(true);
   try {
     const t = await token();
-    const r = await fetch(u, {...o, headers: {...(o.headers || {}), ...(t ? {Authorization: 'Bearer ' + t} : {})}});
+    const r = await fetch(u, {...opt, headers: {...(opt.headers || {}), ...(t ? {Authorization: 'Bearer ' + t} : {})}});
     let j = null; try { j = await r.json(); } catch (e) {}
     if (r.status === 401) { await logout(true); throw new Error('Please log in again'); }
     if (!r.ok) throw new Error(j && (typeof j.detail === 'string' ? j.detail : j.detail?.[0]?.msg) || 'Request failed');
     return j;
-  } finally { loading(false); }
+  } finally { if (!quiet) loading(false); }
 }
 const send = (m, u, b) => api(u, {method: m, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(b || {})});
 const post = (u, b) => send('POST', u, b);
@@ -112,6 +116,7 @@ $('#auth').addEventListener('submit', async e => {
   finally { btn.disabled = false; btn.textContent = label; }
 });
 async function logout(expired) {
+  delete localStorage.snap;
   if (sb) await sb.auth.signOut().catch(() => {}); else delete localStorage.devEmail;
   showAuth('login', expired ? ['Your session ended. Please log in again.'] : null);
 }
@@ -123,17 +128,58 @@ document.documentElement.dataset.theme = theme;
 const toggleTheme = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.theme = t; drawAll(); };
 $('#theme').onclick = toggleTheme;
 
+/* Your last-seen dashboard is kept in this browser (cleared on log out), so the app can show it
+   instantly while the server wakes up. It is dimmed until live prices arrive. */
+let snapUser = null, snapAt = 0;
+async function who() {
+  if (sb) { const { data } = await sb.auth.getSession(); return data.session?.user?.id || null; }
+  return localStorage.devEmail || null;
+}
+function saveSnap(now) {
+  if (!started || !snapUser || !D || (!now && Date.now() - snapAt < 20000)) return;
+  try { localStorage.snap = JSON.stringify({u: snapUser, t: Date.now(), me, d: D}); snapAt = Date.now(); } catch (e) {}
+}
+function readSnap() {
+  try { const s = JSON.parse(localStorage.snap || 'null'); return s && s.u === snapUser && Date.now() - s.t < 7 * 864e5 ? s : null; }
+  catch (e) { return null; }
+}
+addEventListener('pagehide', () => saveSnap(true));
+
+function showApp() {
+  $('#auth').hidden = true; $('#app').hidden = false; window.scrollTo(0, 0); hideSplash();
+  setUser(); sel = sel || D?.watchlist[0] || null;
+}
 async function startApp() {
   if (started) return; started = true;
-  splash('Loading your portfolio…');
-  try { me = await api('/api/profile'); await refresh(true); }
-  catch (e) { started = false; if (!$('#auth').hidden) return; splash(`Couldn't load your account (${esc(e.message)}). <a href="">Try again</a>`); return; }
-  $('#auth').hidden = true; $('#app').hidden = false; window.scrollTo(0, 0); hideSplash();
-  setUser(); sel = sel || D?.watchlist[0] || null; drawEquity();
-  timers.push(setInterval(refresh, 5000), setInterval(drawEquity, 60000),
+  snapUser = await who();
+  const snap = readSnap();
+  if (snap) { me = snap.me; D = snap.d; hist = D.h || ''; document.body.classList.add('stale'); showApp(); paint(); }
+  else splash('Loading your portfolio…');
+  try { [me] = await Promise.all([api('/api/profile'), refresh(true)]); }
+  catch (e) {
+    if (!$('#auth').hidden) { started = false; return; }                 // logged out (session expired)
+    if (!snap) { started = false; splash(`Couldn't load your account (${esc(e.message)}). <a href="">Try again</a>`); return; }
+    toast("Can't reach the server right now. Showing your last saved view; retrying…", 'bad');
+  }
+  if (snap) setUser(); else showApp();
+  drawEquity(); poll();
+  timers.push(setInterval(drawEquity, 60000),
     setInterval(() => $('#clock').textContent = new Date().toLocaleTimeString('en-IN', {hour12: false, timeZone: 'Asia/Kolkata'}) + ' IST', 1000));
 }
-function stopApp() { timers.forEach(clearInterval); timers = []; started = false; D = null; closeModal(); }
+function stopApp() {
+  timers.forEach(clearInterval); timers = []; clearTimeout(pollT); started = false; D = null; hist = '';
+  document.body.classList.remove('stale'); closeModal();
+}
+/* live updates: every 5 s while the market is open, every minute when it is closed, paused in a background tab */
+let pollT = null;
+function poll() {
+  clearTimeout(pollT); if (!started) return;
+  pollT = setTimeout(async () => { if (!document.hidden) await refresh(false, true); poll(); }, D && !D.market_open ? 60000 : 5000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveSnap(true);
+  else if (started) { refresh(false, true); poll(); }
+});
 function setUser() {
   const n = me?.display_name || 'Account';
   $('#uname').textContent = n; $('#av').textContent = n.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
@@ -190,7 +236,8 @@ function drawAll() { drawEquity(); if (tab === 'chart') drawStock(); }
 
 /* ---------- render ---------- */
 function renderHeader() {
-  $('#mkt').className = 'pill ' + (D.market_open ? 'open' : ''); $('#mkt span').textContent = isMobile() ? (D.market_open ? 'Open' : 'Closed') : (D.market_open ? 'Market open' : 'Market closed');
+  if (document.body.classList.contains('stale')) { $('#mkt').className = 'pill'; $('#mkt span').textContent = 'Updating…'; }
+  else { $('#mkt').className = 'pill ' + (D.market_open ? 'open' : ''); $('#mkt span').textContent = isMobile() ? (D.market_open ? 'Open' : 'Closed') : (D.market_open ? 'Market open' : 'Market closed'); }
   $('#idx').innerHTML = Object.values(D.indices).map(i => `<div class="num"><b>${esc(i.name)}</b>${num(i.price)} <span class="${sgn(i.chg)}">${sg(i.chg_pct)}%</span></div>`).join('');
   $('#banner').innerHTML = D.market_open ? '' : `<div class="banner">🕘 <b>Markets are closed</b> (open Mon–Fri, 9:15 AM–3:30 PM IST). Orders you place now are queued and execute at the next open.</div>`;
 }
@@ -358,15 +405,23 @@ async function renderTabs() {
   if (tab !== 'analytics' && tab !== 'leaderboard') box.dataset.static = '';
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.nav === document.body.dataset.mview));
 }
-let busy = false;
-async function refresh(first) {
-  if (busy || (!started && !first)) return; busy = true;
+function paint() { renderHeader(); renderStats(); renderWL(); return renderTabs(); }
+let busy = false, again = false, hist = '';
+async function refresh(first, quiet) {
+  if (!started && !first) return;
+  if (busy) { again = true; return; }            // one is on its way: run once more after it (e.g. right after an order)
+  busy = true;
   try {
     const extra = [sel, ticket && ticket.symbol].filter(Boolean).join(',');
-    D = await api('/api/dashboard?extra=' + encodeURIComponent(extra));
-    renderHeader(); renderStats(); renderWL(); await renderTabs(); if (ticket) updateTicketLive();
+    // `h` tells the server which order/trade history we already have; it leaves it out if nothing changed
+    const d = await api('/api/dashboard?extra=' + encodeURIComponent(extra) + (D && hist ? '&h=' + encodeURIComponent(hist) : ''), {quiet});
+    if (!started && !first) return;              // logged out meanwhile
+    if (d.orders == null) { d.orders = D?.orders || []; d.fills = D?.fills || []; }
+    D = d; hist = d.h || ''; document.body.classList.remove('stale');
+    await paint(); if (ticket) updateTicketLive();
+    saveSnap();
   } catch (e) { if (first) throw e; console.error(e); }
-  finally { busy = false; }
+  finally { busy = false; if (again) { again = false; refresh(); } }
 }
 const viewOf = t => ({orders: 'orders', leaderboard: 'leaderboard'}[t] || 'portfolio');
 async function setTab(t, anchor) {
@@ -389,7 +444,7 @@ function openSheet(s) {  // phone: tapping a watchlist stock opens this
   const q = D.quotes[s];
   openModal(`<div class="mh NEU"><div><div class="t">${disp(s)} <span style="font-weight:400;font-size:12px">${exc(s)}</span></div></div><button class="close" data-a="closem">×</button></div><div class="mb">
     ${q ? `<div class="sheetq"><div class="big num">${inr(q.price)}</div><div class="num ${sgn(q.chg)}" style="font-weight:650">${sg(q.chg)} (${sg(q.chg_pct)}%)</div></div>
-    <div class="sheetgrid num"><div><span class="mut">Open</span><b>${num(q.open)}</b></div><div><span class="mut">High</span><b>${num(q.high)}</b></div><div><span class="mut">Low</span><b>${num(q.low)}</b></div><div><span class="mut">Prev.</span><b>${num(q.prev)}</b></div></div>` : '<div class="mut">Price unavailable right now.</div>'}
+    <div class="sheetgrid num"><div><span class="mut">Prev. close</span><b>${num(q.prev)}</b></div><div><span class="mut">Day high</span><b>${num(q.high)}</b></div><div><span class="mut">Day low</span><b>${num(q.low)}</b></div><div><span class="mut">52W range</span><b>${q.w52_low ? num(q.w52_low, 0) + '–' + num(q.w52_high, 0) : '—'}</b></div></div>` : '<div class="mut">Price unavailable right now.</div>'}
     <div class="btnrow"><button class="go BUY" data-a="buy" data-s="${esc(s)}">Buy</button><button class="go SELL" data-a="sell" data-s="${esc(s)}">Sell</button></div>
     <div class="btnrow"><button data-a="chart" data-s="${esc(s)}">📈 Chart & financials</button><button data-a="rm" data-s="${esc(s)}" class="danger">Remove</button></div></div>`);
 }

@@ -4,6 +4,7 @@ from datetime import datetime
 from fastapi import FastAPI, HTTPException, Depends, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, field_validator
 import httpx
 import auth
@@ -48,6 +49,7 @@ threading.Thread(target=worker, daemon=True).start()
 # ---------- security: headers + rate limits ----------
 CSP = ("default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; "
        f"img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net {SUPABASE_URL}; frame-ancestors 'none'; base-uri 'self'")
+app.add_middleware(GZipMiddleware, minimum_size=800)     # a dashboard refresh shrinks ~8x
 @app.middleware("http")
 async def headers(request: Request, call_next):
     r = await call_next(request)
@@ -92,8 +94,17 @@ class Profile(BaseModel):
         return v.strip() if v else v
 
 # ---------- public routes ----------
+_dbping = {"t": 0, "ms": None}
 @app.get("/api/health")
-def health(): return {"ok": True, "market_open": market_open()}
+def health():
+    """Also reports how long one trip to the database takes (checked at most once a minute).
+    Above ~50 ms means the web server and the database are in different regions."""
+    if time.time() - _dbping["t"] > 60:
+        t0 = time.perf_counter()
+        try: db.val("SELECT 1 AS x"); _dbping["ms"] = round((time.perf_counter() - t0) * 1000, 1)
+        except Exception: _dbping["ms"] = None
+        _dbping["t"] = time.time()
+    return {"ok": True, "market_open": market_open(), "db_ms": _dbping["ms"]}
 @app.get("/api/config")
 def config(): return {"auth_mode": auth.MODE, "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
@@ -101,11 +112,15 @@ for page in ("terms", "privacy"):
     app.add_api_route(f"/{page}", (lambda p=page: FileResponse(os.path.join(HERE, "static", f"{p}.html"))), methods=["GET"])
 @app.get("/")
 def index(): return FileResponse(os.path.join(HERE, "static", "index.html"))
+@app.get("/sw.js")        # must be served from the site root to look after the whole site
+def service_worker(): return FileResponse(os.path.join(HERE, "static", "sw.js"), media_type="text/javascript", headers={"Cache-Control": "no-cache"})
+@app.get("/manifest.webmanifest")
+def manifest(): return FileResponse(os.path.join(HERE, "static", "manifest.webmanifest"), media_type="application/manifest+json")
 
 # ---------- user routes ----------
 @app.get("/api/dashboard")
-def dashboard(extra: str = "", u=Depends(user)):
-    return eng.dashboard(u["id"], [check_symbol(s) for s in extra.split(",") if s][:5])
+def dashboard(extra: str = "", h: str = "", u=Depends(user)):
+    return eng.dashboard(u["id"], [check_symbol(s) for s in extra.split(",") if s][:5], hist=h[:80] or None)
 @app.get("/api/quote")
 def quote(symbol: str, u=Depends(user)):
     limit(("q", u["id"]), 60)
