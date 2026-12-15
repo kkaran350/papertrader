@@ -1,6 +1,20 @@
+# Render Blueprint: New → Blueprint → pick this repo. Fill in the secret values when prompted.
 services:
   - type: web
     name: papertrader
     runtime: docker
     plan: free
-    healthCheckPath: /api/analytics
+    healthCheckPath: /api/health
+    envVars:
+      - key: AUTH_MODE
+        value: supabase
+      - key: DATABASE_URL          # Supabase → Connect → Session pooler connection string
+        sync: false
+      - key: SUPABASE_URL          # https://<project-ref>.supabase.co
+        sync: false
+      - key: SUPABASE_ANON_KEY     # publishable / anon key (safe to show in the browser)
+        sync: false
+      - key: SUPABASE_JWT_SECRET   # only for older projects using the legacy HS256 JWT secret
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY   # secret key; lets "Delete account" also delete the login
+        sync: false
