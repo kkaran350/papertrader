@@ -142,16 +142,22 @@ function setUser() {
 
 /* ---------- charts ---------- */
 function lineChart(cv, pts, {fmt = inr, timefmt} = {}) {
-  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = +cv.getAttribute('height'); if (!W) return;
+  // Logical height lives in data-h. Setting cv.height also rewrites the height attribute, so reading
+  // the attribute back on the next redraw would multiply it by devicePixelRatio every time.
+  if (!cv.dataset.h) cv.dataset.h = cv.getAttribute('height');
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = +cv.dataset.h; if (!W) return;
+  cv.style.height = H + 'px';
   cv.width = W * dpr; cv.height = H * dpr;
   const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, W, H);
   const css = getComputedStyle(document.documentElement), muted = css.getPropertyValue('--muted'), line = css.getPropertyValue('--line');
   if (pts.length < 2) { c.fillStyle = muted; c.font = '13px system-ui'; c.textAlign = 'center'; c.fillText('Your portfolio curve appears here as you trade.', W / 2, H / 2); cv._pts = null; return; }
   const ys = pts.map(p => p[1]); let lo = Math.min(...ys), hi = Math.max(...ys); if (hi === lo) { hi += 1; lo -= 1; } const pad = (hi - lo) * .12; lo -= pad; hi += pad;
-  const L = 8, R = (hi - lo) < 20 ? (W < 500 ? 70 : 80) : (W < 500 ? 50 : 62), T = 10, B = 22, x = i => L + (W - L - R) * i / (pts.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  // Size the right gutter to the widest axis label so large values like 10,00,014 are never clipped.
+  c.font = '11px system-ui'; const lv = [0, 1, 2, 3].map(k => lo + (hi - lo) * k / 3), lt = lv.map(v => num(v, (hi - lo) < 20 || v < 1000 ? 2 : 0));
+  const L = 8, R = Math.ceil(Math.max(...lt.map(t => c.measureText(t).width))) + 12, T = 10, B = 22, x = i => L + (W - L - R) * i / (pts.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const col = css.getPropertyValue(ys[ys.length - 1] >= ys[0] ? '--up' : '--dn').trim();
-  c.strokeStyle = line; c.fillStyle = muted; c.font = '11px system-ui'; c.textAlign = 'left'; c.lineWidth = 1;
-  for (let k = 0; k <= 3; k++) { const v = lo + (hi - lo) * k / 3, yy = y(v); c.beginPath(); c.moveTo(L, yy); c.lineTo(W - R, yy); c.stroke(); c.fillText(num(v, (hi - lo) < 20 || v < 1000 ? 2 : 0), W - R + 6, yy + 4); }
+  c.strokeStyle = line; c.fillStyle = muted; c.textAlign = 'left'; c.lineWidth = 1;
+  lv.forEach((v, k) => { const yy = y(v); c.beginPath(); c.moveTo(L, yy); c.lineTo(W - R, yy); c.stroke(); c.fillText(lt[k], W - R + 6, yy + 4); });
   const g = c.createLinearGradient(0, T, 0, H - B); g.addColorStop(0, col + '44'); g.addColorStop(1, col + '00');
   c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(i), y(p[1])) : c.moveTo(x(i), y(p[1]))); c.strokeStyle = col; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
   c.lineTo(x(pts.length - 1), H - B); c.lineTo(x(0), H - B); c.fillStyle = g; c.fill();
@@ -274,7 +280,11 @@ async function drawStock() {
 }
 async function renderTabs() {
   const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
-  $('#tabs').innerHTML = T.map(([k, l, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="c">${c}</span>` : ''}</button>`).join('');
+  const bar = $('#tabs'), sl = bar.scrollLeft;
+  bar.innerHTML = T.map(([k, l, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="c">${c}</span>` : ''}</button>`).join('');
+  bar.scrollLeft = sl;
+  const on = bar.querySelector('.tab.on');   // scroll the strip sideways only, never the page
+  if (on && (on.offsetLeft < bar.scrollLeft || on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = on.offsetLeft - 12;
   const box = $('#tbl');
   if (tab === 'positions') box.innerHTML = posTable(D.positions, 'MIS');
   else if (tab === 'holdings') box.innerHTML = posTable(D.holdings, 'CNC');
@@ -304,7 +314,12 @@ async function refresh(first) {
   finally { busy = false; }
 }
 const viewOf = t => ({orders: 'orders', leaderboard: 'leaderboard'}[t] || 'portfolio');
-function setTab(t) { tab = t; document.body.dataset.mview = viewOf(t); const b = $('#tbl'); b.dataset.sel = ''; b.dataset.static = ''; return renderTabs(); }
+async function setTab(t, anchor) {
+  const bar = $('#tabs'), before = bar.getBoundingClientRect().top;
+  const keep = () => { if (!anchor) return; const d = bar.getBoundingClientRect().top - before; if (Math.abs(d) > 1) window.scrollBy(0, d); };
+  tab = t; document.body.dataset.mview = viewOf(t); const b = $('#tbl'); b.dataset.sel = ''; b.dataset.static = '';
+  const done = renderTabs(); keep(); await done; keep();
+}
 function setMView(v) {   // phone bottom navigation
   window.scrollTo(0, 0);
   if (v === 'watch') { document.body.dataset.mview = 'watch'; if (D) renderTabs(); }
@@ -408,7 +423,7 @@ document.addEventListener('click', async e => {
   if (!e.target.closest('.searchbox')) $('#results').hidden = true;
   if (!started) return;
   const nav = e.target.closest('[data-nav]'); if (nav) return setMView(nav.dataset.nav);
-  const tb = e.target.closest('[data-tab]'); if (tb) return setTab(tb.dataset.tab);
+  const tb = e.target.closest('[data-tab]'); if (tb) return setTab(tb.dataset.tab, true);
   const row = e.target.closest('.row'), a = e.target.closest('[data-a]');
   if (row && !a) { if (isMobile()) return openSheet(row.dataset.s); sel = row.dataset.s; renderWL(); return setTab('chart'); }
   if (!a) return; const act = a.dataset.a, s = a.dataset.s || (row && row.dataset.s);
@@ -437,7 +452,10 @@ $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(async () => {
   const typed = v.toUpperCase().replace(/[^A-Z0-9&-]/g, '');
   box.innerHTML = rs.map(r => item(r.symbol, r.name)).join('') + (typed && !rs.some(r => r.symbol === typed) ? item(typed, 'Add by ticker / BSE code') : '');
   box.hidden = false; }, 180); };
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { drawEquity(); if (tab === 'chart') { $('#tbl').dataset.sel = ''; renderTabs(); } }, 200); });
+let rz, lastW = innerWidth;
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => {
+  if (innerWidth === lastW) return; lastW = innerWidth;
+  drawEquity(); if (tab === 'chart') { $('#tbl').dataset.sel = ''; renderTabs(); } }, 200); });
 
 /* ---------- boot ---------- */
 if (sb) {

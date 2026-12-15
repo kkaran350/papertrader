@@ -217,3 +217,6 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:6px 20px 30px
 @media(max-width:900px){.only-m{display:revert!important}.tbl td.only-m{display:flex!important}.hide-m{display:none!important}}
 @media(max-width:1200px) and (min-width:901px){#clock{display:none}}
 @media(max-width:400px){#theme{display:none}header{gap:8px}header .logo{font-size:14px}}
+/* phones: the tab card is at least a screen tall, so switching tabs can keep the tab bar where your finger was */
+@media(max-width:900px){.tabpanel{min-height:calc(100vh - 190px);min-height:calc(100dvh - 190px)}}
+#tabs{scroll-margin-top:72px}@media(max-width:900px){#tabs{scroll-margin-top:118px}}
