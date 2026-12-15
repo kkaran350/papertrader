@@ -18,6 +18,14 @@ Market data (data.py, Yahoo, delayed)    Postgres (Supabase), SQLite locally
 ```
 One server process does all background work, so run **one instance** (the free plan does).
 
+**Stock search** covers every company listed on NSE (main board and SME), from NSE's official
+lists saved in `symbols_nse.csv`. Companies listed only on BSE, and listings newer than that file,
+are found through Yahoo's search. SME stocks trade under Yahoo's `SYMBOL-SM` tickers. To pick up
+new listings, refresh the file and commit it:
+```
+python scripts/update_symbols.py
+```
+
 ## Run locally (no accounts needed)
 ```bash
 pip install -r requirements.txt

@@ -448,9 +448,11 @@ let qt;
 $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(async () => {
   const v = $('#q').value.trim(), box = $('#results'); if (!v) { box.hidden = true; return; }
   const rs = await api('/api/search?q=' + encodeURIComponent(v));
-  const item = (s, n) => `<div class="r"><div><b>${esc(s)}</b><small>${esc(n)}</small></div><div><button class="xb" data-a="add" data-s="NSE:${esc(s)}">+ NSE</button><button class="xb" data-a="add" data-s="BSE:${esc(s)}">+ BSE</button></div></div>`;
-  const typed = v.toUpperCase().replace(/[^A-Z0-9&-]/g, '');
-  box.innerHTML = rs.map(r => item(r.symbol, r.name)).join('') + (typed && !rs.some(r => r.symbol === typed) ? item(typed, 'Add by ticker / BSE code') : '');
+  if (v !== $('#q').value.trim()) return;   // a newer search is on its way
+  const btn = (ex, s) => `<button class="xb" data-a="add" data-s="${ex}:${esc(s)}">+ ${ex}</button>`;
+  const item = r => `<div class="r"><div><b>${esc(r.symbol)}</b>${r.sme ? '<span class="sme">SME</span>' : ''}<small>${esc(r.name)}</small></div><div class="xbs">${r.nse ? btn('NSE', r.symbol) : ''}${r.bse ? btn('BSE', r.symbol) : ''}</div></div>`;
+  const typed = /^[A-Za-z0-9&-]{1,20}$/.test(v) ? v.toUpperCase() : '';   // offer "add by ticker" only for ticker-like input
+  box.innerHTML = rs.map(item).join('') + (typed && !rs.some(r => r.symbol === typed) ? item({symbol: typed, name: rs.length ? 'Add by exact ticker' : 'No match in the stock list. Add by exact ticker', nse: true, bse: true}) : '');
   box.hidden = false; }, 180); };
 let rz, lastW = innerWidth;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => {
