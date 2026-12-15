@@ -42,7 +42,7 @@ main{min-width:0}
 .searchbox input{padding-left:36px;background:var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='m11 11 4 4'/%3E%3C/svg%3E") no-repeat 12px center}
 .results{position:absolute;left:12px;right:12px;top:56px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);z-index:10;max-height:340px;overflow:auto}
 .results .r{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;gap:8px}.results .r:hover{background:var(--panel2)}
-.results small{color:var(--muted);display:block}.xb{padding:4px 9px;font-size:11.5px;border-radius:7px;margin-left:4px}
+.results small{color:var(--muted);display:block}.results .sme{font-size:10px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:1px}.results .xbs{flex-shrink:0;white-space:nowrap}.xb{padding:4px 9px;font-size:11.5px;border-radius:7px;margin-left:4px}
 .wl{overflow:auto;flex:1}.wl-head{padding:9px 14px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;display:flex;justify-content:space-between}
 .row{position:relative;display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border-top:1px solid var(--line);cursor:pointer;transition:background .15s}
 .row:hover,.row.sel{background:var(--panel2)}.row.sel{box-shadow:inset 3px 0 0 var(--accent)}

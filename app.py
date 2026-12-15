@@ -119,7 +119,7 @@ def history(symbol: str, range: str = "1D", u=Depends(user)):
     except HTTPException: raise
     except Exception: raise HTTPException(404, "No chart data")
 @app.get("/api/search")
-def search(q: str, u=Depends(user)): return sym_search(q[:30])
+def search(q: str, u=Depends(user)): return sym_search(q[:30], online=os.getenv("MOCK") != "1")
 @app.get("/api/estimate")
 def estimate(symbol: str, side: str, qty: int, price: float, product: str, u=Depends(user)):
     if side.upper() not in ("BUY", "SELL") or product.upper() not in ("CNC", "MIS") or not (0 < qty <= 1_000_000) or not (0 < price <= 1e7):
@@ -136,7 +136,8 @@ def wl_add(symbol: str, u=Depends(user)):
     limit(("q", u["id"]), 60)
     try: ok = eng.wl_add(u["id"], check_symbol(symbol))
     except Rejected as e: raise HTTPException(400, str(e))
-    if not ok: raise HTTPException(404, "Unknown symbol")
+    if not ok: raise HTTPException(404, f"No price available for {symbol.upper()}. It may not be listed on that exchange, "
+                                        "or our free price feed (Yahoo) doesn't cover it yet.")
     return {"ok": True}
 @app.delete("/api/watchlist/{symbol}")
 def wl_del(symbol: str, u=Depends(user)): eng.wl_remove(u["id"], check_symbol(symbol)); return {"ok": True}
