@@ -220,3 +220,63 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:6px 20px 30px
 /* phones: the tab card is at least a screen tall, so switching tabs can keep the tab bar where your finger was */
 @media(max-width:900px){.tabpanel{min-height:calc(100vh - 190px);min-height:calc(100dvh - 190px)}}
 #tabs{scroll-margin-top:72px}@media(max-width:900px){#tabs{scroll-margin-top:118px}}
+/* ---------- financials under the stock chart ---------- */
+.fund{border-top:1px solid var(--line);padding:18px 16px 8px}
+.fund .fh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.fund h3{margin:0;padding:0;display:block;font-size:17px;letter-spacing:-.2px}.fund .fh small{font-size:12px}
+.seg{display:flex;gap:2px;padding:3px;background:var(--panel2);border:1px solid var(--line);border-radius:11px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.seg::-webkit-scrollbar{display:none}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:8px;font-size:12.5px;white-space:nowrap;color:var(--muted);font-weight:550}
+.seg button:hover{color:var(--text);background:none}
+.seg button.on{background:var(--panel);color:var(--text);box-shadow:0 1px 3px rgba(20,26,42,.12)}
+.fsub{margin:18px 0 10px;font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);font-weight:650}
+.ratios{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.ratio{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.ratio .l{font-size:12px;color:var(--muted)}.ratio .v{font-size:19px;font-weight:720;letter-spacing:-.3px;margin:2px 0}
+.ratio .h{font-size:11px;color:var(--muted);line-height:1.35}
+.score{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.sc{--g:var(--muted);border:1px solid var(--line);border-left:4px solid var(--g);border-radius:12px;padding:11px 13px;background:color-mix(in srgb,var(--g) 6%,var(--panel))}
+.sc.g-good{--g:var(--up)}.sc.g-ok{--g:#e9a23b}.sc.g-weak{--g:var(--dn)}
+.sc .sa{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:650;font-size:13px}
+.sc .sa i{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--g);margin-right:7px;vertical-align:1px}
+.sc .sa b{color:var(--g);font-size:12px}.sc .sn{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4}
+.fcharts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.fbar{border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.fbar .ft{font-weight:650;font-size:13px}.fbar .ft span{font-weight:400;font-size:12px}
+.fbar .bw{display:flex;align-items:flex-end;gap:10px;height:150px;margin-top:8px}
+.fbar .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
+.fbar .b i{display:block;width:100%;max-width:46px;border-radius:6px 6px 2px 2px;background:var(--grad);opacity:.9}
+.fbar .b i.neg{background:var(--dn);opacity:.75}
+.fbar .bv{font-size:11px;font-weight:650;margin-bottom:3px;white-space:nowrap}.fbar em{font-style:normal;font-size:11px;color:var(--muted);margin-top:5px}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.pc>div{border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.pc h4{margin:0 0 6px;font-size:13px}.pc .pros h4{color:var(--up)}.pc .cons h4{color:var(--dn)}
+.pc ul{margin:0;padding:0;list-style:none}.pc li{position:relative;padding:5px 0 5px 22px;font-size:13px;line-height:1.45}
+.pc .pros li:before{content:"✓";position:absolute;left:2px;color:var(--up);font-weight:700}
+.pc .cons li:before{content:"!";position:absolute;left:5px;color:var(--dn);font-weight:800}
+.pc li.none{color:var(--muted);padding-left:0}.pc li.none:before{content:none}
+.ftable{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:12px}
+.ftable table{font-size:13px;width:100%}
+.ftable th,.ftable td{padding:9px 14px;text-align:right;white-space:nowrap;border:0;border-bottom:1px solid var(--line)}
+.ftable th{text-transform:none;letter-spacing:0;font-size:12px}
+.ftable tbody tr:last-child td{border-bottom:0}
+.ftable th:first-child,.ftable td:first-child{text-align:left;position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 0 var(--line)}
+.ftable thead th:first-child{background:var(--panel2)}
+.ftable tr.strong td{font-weight:680}
+.ftable tr.pct td{color:var(--muted);font-size:12px;padding-top:5px;padding-bottom:5px}
+.ftable tbody tr:hover td{background:var(--panel2)}
+.fnote{font-size:11.5px;color:var(--muted);margin:12px 0 6px}
+.fconv{font-size:12.5px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--accent) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line))}
+.fskel .skel{padding:8px 0}
+@media(max-width:900px){
+  .fund{padding:16px 12px 6px}
+  .ratios,.score{grid-template-columns:1fr 1fr;gap:8px}.ratio{padding:10px 12px}.ratio .v{font-size:17px}
+  .fcharts,.pc{grid-template-columns:1fr}
+  .fbar .bw{height:130px;gap:6px}
+  /* keep these as real tables: the rule above turns tables in the tab area into cards */
+  .tbl .ftable table{display:table;width:100%}.tbl .ftable thead{display:table-header-group}.tbl .ftable tbody{display:table-row-group}
+  .tbl .ftable tr{display:table-row;padding:0;border:0}
+  .tbl .ftable td,.tbl .ftable th{display:table-cell;width:auto;padding:8px 11px;text-align:right;white-space:nowrap}
+  .tbl .ftable td:first-child,.tbl .ftable th:first-child{text-align:left}
+  .tbl .ftable td:before{content:none}
+}
