@@ -26,6 +26,13 @@ new listings, refresh the file and commit it:
 python scripts/update_symbols.py
 ```
 
+**Financials** appear under each stock's chart: about 4 years of yearly figures (profit & loss,
+balance sheet, cash flow) and the last 5 quarters, all from Yahoo and shown in ₹ crore. On top
+of those sit key ratios worked out from the live price, a Good / Average / Weak health check, and
+plain-English strengths and warnings (`fundamentals.py`). Statements are cached for 12 hours.
+Companies that report to Yahoo in US dollars (Infosys, for one) are converted at today's rate.
+SME companies usually have no figures on Yahoo.
+
 ## Run locally (no accounts needed)
 ```bash
 pip install -r requirements.txt

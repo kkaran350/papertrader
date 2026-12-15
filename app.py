@@ -10,7 +10,8 @@ import auth
 from data import get_provider
 from db import DB
 from engine import Engine, Rejected, IST, market_open, today_ist
-from symbols import search as sym_search
+from symbols import search as sym_search, BY_SYM
+import fundamentals as fund
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -118,6 +119,18 @@ def history(symbol: str, range: str = "1D", u=Depends(user)):
     try: return eng.p.history(check_symbol(symbol), range)
     except HTTPException: raise
     except Exception: raise HTTPException(404, "No chart data")
+@app.get("/api/fundamentals")
+def fundamentals(symbol: str, u=Depends(user)):
+    limit(("q", u["id"]), 60)
+    s = check_symbol(symbol)
+    try: price = eng.p.quote(s)["price"]
+    except Exception: price = None
+    try: out = fund.get(s, price)
+    except fund.NoData: raise HTTPException(404, "Our data source (Yahoo) has no financials for this company. Smaller and SME companies are often missing.")
+    except Exception: raise HTTPException(503, "Couldn't load financials right now. Try again in a minute.")
+    bare = s.split(":")[-1].removesuffix(".NS").removesuffix(".BO")
+    out["name"] = (BY_SYM.get(bare) or BY_SYM.get(bare + "-SM") or (None, None))[1]
+    return out
 @app.get("/api/search")
 def search(q: str, u=Depends(user)): return sym_search(q[:30], online=os.getenv("MOCK") != "1")
 @app.get("/api/estimate")

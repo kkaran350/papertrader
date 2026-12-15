@@ -207,7 +207,7 @@ function renderWL() {
   if (box.dataset.key !== key) {
     box.dataset.key = key;
     box.innerHTML = wl.map(s => `<div class="row" data-s="${esc(s)}"><div><span class="sym">${disp(s)}</span><span class="exch">${exc(s)}</span></div><div class="px num"><span class="p"></span><small class="c"></small></div>
-      <div class="act"><button class="b" data-a="buy">B</button><button class="s" data-a="sell">S</button><button class="x" data-a="chart" title="Chart">⌁</button><button class="x" data-a="rm" title="Remove">✕</button></div></div>`).join('') ||
+      <div class="act"><button class="b" data-a="buy">B</button><button class="s" data-a="sell">S</button><button class="x" data-a="chart" title="Chart & financials">⌁</button><button class="x" data-a="rm" title="Remove">✕</button></div></div>`).join('') ||
       empty('👀', 'Your watchlist is empty', 'Search above to add stocks.');
   }
   box.querySelectorAll('.row').forEach(r => {
@@ -265,21 +265,76 @@ async function leaderboardView() {
   if (!lb.top.length) return empty('🏆', 'No one on the leaderboard yet', 'Make a trade to be the first.') + note;
   return `<table><thead><tr><th class="l">Rank</th><th class="l">Trader</th><th>Return</th><th>Portfolio value</th><th>Trades</th></tr></thead><tbody>${lb.top.map(row).join('')}${mine}</tbody></table>${note}`;
 }
-function chartView() {
-  return `<div style="padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div><b style="font-size:18px" id="cs"></b> <span class="exch" id="cx"></span><div class="num" style="font-size:24px;font-weight:720;letter-spacing:-.4px" id="cp"></div></div>
+const chartView = () => `<div id="stk">${stockView()}</div><section class="fund" id="fund"></section>`;
+function stockView() {
+  return `<div style="padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div><b style="font-size:18px" id="cs"></b> <span class="exch" id="cx"></span><div class="mut" id="cn" style="font-size:12.5px"></div><div class="num" style="font-size:24px;font-weight:720;letter-spacing:-.4px" id="cp"></div></div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ranges">${['1D', '5D', '1M', '6M', '1Y'].map(r => `<button data-a="range" data-r="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('')}</div><button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button></div></div>
   <div class="chartwrap" id="cwrap"><canvas id="sc" height="${isMobile() ? 240 : 320}"></canvas></div></div>`;
 }
 function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTML = q ? `${inr(q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>` : ''; }
 async function drawStock() {
-  if (!sel || !$('#cs')) return; $('#cs').innerHTML = disp(sel); $('#cx').textContent = exc(sel); chartPrice();
+  if (!sel || !$('#cs')) return; $('#cs').innerHTML = disp(sel); $('#cx').textContent = exc(sel); $('#cn').textContent = fundCache[sel]?.d?.name || ''; chartPrice();
   const wrap = $('#cwrap'); wrap.classList.add('loading');
   try { const h = await api(`/api/history?symbol=${encodeURIComponent(sel)}&range=${range}`), cv = $('#sc'); if (!cv) return; lineChart(cv, h.map(p => [p.t, p.c]), {timefmt: ['1D', '5D'].includes(range) ? tf : tfd}); hover(cv); }
   catch (e) { const cv = $('#sc'); if (cv) lineChart(cv, [], {timefmt: tf}); }
   finally { wrap.classList.remove('loading'); }
 }
+/* ---------- financials, under the stock chart ---------- */
+let fview = 'overview';
+const fundCache = {}, FVIEWS = [['overview', 'Overview'], ['quarterly', 'Quarterly'], ['pl', 'Profit & Loss'], ['bs', 'Balance sheet'], ['cf', 'Cash flow']];
+const compact = v => { const a = Math.abs(v); return (v < 0 ? '-' : '') + (a >= 1e5 ? num(a / 1e5, 2) + 'L' : a >= 1e3 ? num(a / 1e3, 1) + 'K' : num(a, a >= 100 ? 0 : 1)); };
+function fval(v, f, d = 0) {
+  if (v === null || v === undefined) return '—';
+  return f === 'pct' ? num(v, 1) + '%' : f === 'x' ? num(v, Math.abs(v) < 10 ? 2 : 1) + '×' : f === 'inr' ? '₹' + num(v, 2) : f === 'mcap' ? '₹' + compact(v) + ' Cr' : num(v, d);
+}
+async function loadFund(s) {
+  const c = fundCache[s];
+  if (c && Date.now() - c.t < (c.err ? 60e3 : 15 * 60e3)) return paintFund(s);
+  if ($('#fund')) $('#fund').innerHTML = fundShell(`<div class="fskel">${skeleton(4)}${skeleton(4)}</div>`);
+  try { fundCache[s] = {t: Date.now(), d: await api('/api/fundamentals?symbol=' + encodeURIComponent(s))}; }
+  catch (e) { fundCache[s] = {t: Date.now(), err: e.message}; }
+  if (sel === s) { paintFund(s); if ($('#cn')) $('#cn').textContent = fundCache[s].d?.name || ''; }
+}
+function paintFund(s) {
+  const box = $('#fund'), c = fundCache[s]; if (!box || !c) return;
+  if (c.err) return box.innerHTML = fundShell(empty('📊', 'Financials not available', esc(c.err)), null, true);
+  const f = c.d, body = (f.note ? `<p class="fconv">💱 ${esc(f.note)}</p>` : '') + (fview === 'overview' ? fundOverview(f) : fundTable(f.tables[fview]));
+  box.innerHTML = fundShell(body, f);
+  box.querySelectorAll('.ftable').forEach(t => t.scrollLeft = t.scrollWidth);   // newest figures first on narrow screens
+  const seg = box.querySelector('.seg'), on = seg?.querySelector('.on');
+  if (on && on.offsetLeft + on.offsetWidth > seg.clientWidth) seg.scrollLeft = on.offsetLeft - 8;
+}
+function fundShell(body, f, bare) {
+  const sub = f ? `Figures in ₹ crore${f.as_of ? ' · latest year ' + f.as_of : ''}${f.latest_quarter ? ' · latest quarter ' + f.latest_quarter : ''}` : 'Loading company figures…';
+  return `<div class="fh"><div><h3>Financials</h3><small class="mut">${bare ? '' : sub}</small></div>
+    ${bare ? '' : `<div class="seg" role="tablist">${FVIEWS.map(([k, l]) => `<button data-a="fview" data-v="${k}" class="${fview === k ? 'on' : ''}">${l}</button>`).join('')}</div>`}</div>
+    <div class="fbody">${body}</div>
+    ${bare ? '' : '<p class="fnote">Source: Yahoo Finance. Figures can be incomplete or late, and the checks are automatic. Not investment advice.</p>'}`;
+}
+function fundOverview(f) {
+  const grade = {good: 'Good', ok: 'Average', weak: 'Weak', na: 'Not rated'};
+  const ratios = f.ratios.map(r => `<div class="ratio"><div class="l">${esc(r.label)}</div><div class="v num">${fval(r.value, r.fmt)}</div><div class="h">${esc(r.hint || '')}</div></div>`).join('');
+  const score = f.score.map(x => `<div class="sc g-${x.grade}"><div class="sa"><span><i></i>${esc(x.area)}</span><b>${grade[x.grade]}</b></div><div class="sn">${esc(x.note)}</div></div>`).join('');
+  const bars = (title, vals) => {
+    const mx = Math.max(1e-9, ...vals.map(v => Math.abs(v || 0)));
+    return `<div class="fbar"><div class="ft">${title}<span class="mut"> · ₹ Cr, yearly</span></div><div class="bw">${vals.map((v, i) => `<div class="b">
+      <span class="bv num ${v < 0 ? 'dn' : ''}">${v === null ? '—' : compact(v)}</span><i class="${v < 0 ? 'neg' : ''}" style="height:${v === null ? 0 : Math.max(3, Math.abs(v) / mx * 100)}%"></i><em>${esc(f.charts.labels[i])}</em></div>`).join('')}</div></div>`;
+  };
+  const charts = f.charts.labels.length > 1 ? `<div class="fcharts">${bars(f.kind === 'financial' ? 'Revenue' : 'Sales', f.charts.sales)}${bars('Net profit', f.charts.profit)}</div>` : '';
+  const list = (a, none) => a.length ? a.map(x => `<li>${esc(x)}</li>`).join('') : `<li class="none">${none}</li>`;
+  return `<h4 class="fsub">Key numbers</h4><div class="ratios">${ratios}</div>
+    <h4 class="fsub">Quick health check</h4><div class="score">${score}</div>
+    ${charts}
+    <div class="pc"><div class="pros"><h4>Strengths</h4><ul>${list(f.pros, 'Nothing stands out')}</ul></div><div class="cons"><h4>Watch out for</h4><ul>${list(f.cons, 'Nothing stands out')}</ul></div></div>`;
+}
+function fundTable(t) {
+  if (!t || !t.periods.length) return empty('📄', 'Not available', 'Yahoo has no figures for this statement.');
+  const d = t.rows.some(r => r.fmt === 'cr' && r.values.some(v => v !== null && Math.abs(v) >= 100)) ? 0 : 2;
+  const rows = t.rows.map(r => `<tr class="${r.fmt === 'pct' ? 'pct' : ''}${r.strong ? ' strong' : ''}"><td>${esc(r.label)}</td>${r.values.map(v => `<td class="num${r.strong && v < 0 ? ' dn' : ''}">${fval(v, r.fmt, d)}</td>`).join('')}</tr>`).join('');
+  return `<div class="ftable"><table><thead><tr><th></th>${t.periods.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${t.note ? `<p class="fnote">${esc(t.note)}</p>` : ''}`;
+}
 async function renderTabs() {
-  const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
+  const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart & financials'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
   const bar = $('#tabs'), sl = bar.scrollLeft;
   bar.innerHTML = T.map(([k, l, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="c">${c}</span>` : ''}</button>`).join('');
   bar.scrollLeft = sl;
@@ -298,7 +353,7 @@ async function renderTabs() {
       catch (e) { box.innerHTML = empty('⚠️', 'Could not load this', esc(e.message)); }
     }
   }
-  else if (tab === 'chart') { if (!$('#sc') || box.dataset.sel !== sel) { box.innerHTML = chartView(); box.dataset.sel = sel; drawStock(); } else chartPrice(); }
+  else if (tab === 'chart') { if (!$('#sc') || box.dataset.sel !== sel) { box.innerHTML = chartView(); box.dataset.sel = sel; drawStock(); loadFund(sel); } else chartPrice(); }
   if (tab !== 'chart') box.dataset.sel = '';
   if (tab !== 'analytics' && tab !== 'leaderboard') box.dataset.static = '';
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.nav === document.body.dataset.mview));
@@ -336,7 +391,7 @@ function openSheet(s) {  // phone: tapping a watchlist stock opens this
     ${q ? `<div class="sheetq"><div class="big num">${inr(q.price)}</div><div class="num ${sgn(q.chg)}" style="font-weight:650">${sg(q.chg)} (${sg(q.chg_pct)}%)</div></div>
     <div class="sheetgrid num"><div><span class="mut">Open</span><b>${num(q.open)}</b></div><div><span class="mut">High</span><b>${num(q.high)}</b></div><div><span class="mut">Low</span><b>${num(q.low)}</b></div><div><span class="mut">Prev.</span><b>${num(q.prev)}</b></div></div>` : '<div class="mut">Price unavailable right now.</div>'}
     <div class="btnrow"><button class="go BUY" data-a="buy" data-s="${esc(s)}">Buy</button><button class="go SELL" data-a="sell" data-s="${esc(s)}">Sell</button></div>
-    <div class="btnrow"><button data-a="chart" data-s="${esc(s)}">📈 View chart</button><button data-a="rm" data-s="${esc(s)}" class="danger">Remove</button></div></div>`);
+    <div class="btnrow"><button data-a="chart" data-s="${esc(s)}">📈 Chart & financials</button><button data-a="rm" data-s="${esc(s)}" class="danger">Remove</button></div></div>`);
 }
 function openTicket(symbol, side, product) {
   const q = D.quotes[symbol];
@@ -436,6 +491,7 @@ document.addEventListener('click', async e => {
     else if (act === 'exit') exitPos(s, a.dataset.p);
     else if (act === 'exitall') { for (const p of D.positions) await exitPos(p.symbol, p.product); }
     else if (act === 'range') { range = a.dataset.r; document.querySelectorAll('[data-a=range]').forEach(b => b.classList.toggle('on', b.dataset.r === range)); drawStock(); }
+    else if (act === 'fview') { fview = a.dataset.v; paintFund(sel); }
     else if (act === 'closem') closeModal();
     else if (act === 'add') { await post('/api/watchlist/' + encodeURIComponent(a.dataset.s)); $('#q').value = ''; $('#results').hidden = true; toast('Added to watchlist', 'good'); refresh(); }
     else if (act === 'profile') { $('#menu').hidden = true; openProfile(); }
@@ -457,7 +513,7 @@ $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(async () => {
 let rz, lastW = innerWidth;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => {
   if (innerWidth === lastW) return; lastW = innerWidth;
-  drawEquity(); if (tab === 'chart') { $('#tbl').dataset.sel = ''; renderTabs(); } }, 200); });
+  drawEquity(); if (tab === 'chart' && $('#stk')) { $('#stk').innerHTML = stockView(); drawStock(); } }, 200); });
 
 /* ---------- boot ---------- */
 if (sb) {
