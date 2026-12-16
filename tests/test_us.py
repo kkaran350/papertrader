@@ -98,3 +98,16 @@ def test_search_has_us_stocks():
     assert [(x["symbol"], bool(x.get("us"))) for x in r[:2]] == [("INFY", False), ("INFY", True)]   # Indian listing first
     assert S.search("google", online=False)[0]["symbol"] == "GOOGL"
     assert S.name_of("AAPL.US") == "Apple Inc."
+
+
+def test_history_skips_blank_yahoo_rows(monkeypatch):
+    """Yahoo leaves blank (NaN) rows in daily data; they used to break the chart reply."""
+    import json, math, pandas as pd, yfinance as yf, data
+    nan = math.nan
+    df = pd.DataFrame({"Open": [1.0, nan, 3.0], "High": [1.0, nan, 3.0], "Low": [1.0, nan, nan],
+                       "Close": [1.0, nan, 3.0], "Volume": [10, nan, nan]},
+                      index=pd.to_datetime(["2026-12-10", "2026-12-11", "2026-12-14"]))
+    monkeypatch.setattr(yf, "Ticker", lambda s: type("T", (), {"history": lambda self, **k: df})())
+    h = data.YahooProvider().history("NVDA.US", "6M")
+    assert [p["c"] for p in h] == [1.0, 3.0] and h[1]["l"] == 3.0 and h[1]["v"] == 0
+    json.dumps(h, allow_nan=False)

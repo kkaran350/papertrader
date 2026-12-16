@@ -1,4 +1,5 @@
 """Market data providers. Swap by changing get_provider()."""
+import math
 import os, time, random, threading
 from concurrent.futures import ThreadPoolExecutor
 
@@ -134,11 +135,27 @@ class YahooProvider(Provider):
             c = self.hcache.get(key)
             if c and time.time() - c[0] < 60: return c[1]
         p, i = RANGES.get(rng, RANGES["1D"])
-        df = yf.Ticker(yahoo_symbol(y)).history(period=p, interval=i)
-        out = [{"t": int(ix.timestamp()), "o": float(r.Open), "h": float(r.High), "l": float(r.Low),
-                "c": float(r.Close), "v": int(r.Volume)} for ix, r in df.iterrows()]
+        out, err = [], None
+        for attempt in range(2):                 # Yahoo sometimes fails or returns nothing: try twice
+            try:
+                df = yf.Ticker(yahoo_symbol(y)).history(period=p, interval=i)
+                out = [pt for pt in (_bar(ix, r) for ix, r in df.iterrows()) if pt]
+                if out: break
+            except Exception as e: err = e
+            time.sleep(0.4)
+        if not out:                              # keep showing the last good chart instead of nothing
+            if c: return c[1]
+            if err: raise err
+            return out
         with self.lock: self.hcache[key] = (time.time(), out)
         return out
+
+def _bar(ix, r):
+    """One price bar, or None when Yahoo left blanks (it often does for the current day)."""
+    o, h, l, c = (float(x) for x in (r.Open, r.High, r.Low, r.Close))
+    if not math.isfinite(c): return None
+    v = float(r.Volume); ok = lambda x: x if math.isfinite(x) else c
+    return {"t": int(ix.timestamp()), "o": ok(o), "h": ok(h), "l": ok(l), "c": c, "v": int(v) if math.isfinite(v) else 0}
 
 class MockProvider(Provider):
     """Random-walk prices for offline testing (MOCK=1)."""
