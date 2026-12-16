@@ -140,7 +140,7 @@ def fundamentals(symbol: str, u=Depends(user)):
     try: price = eng.p.quote(s)["price"]
     except Exception: price = None
     try: out = fund.get(s, price)
-    except fund.NoData: raise HTTPException(404, "Our data source (Yahoo) has no financials for this company. Smaller and SME companies are often missing.")
+    except fund.NoData: raise HTTPException(404, "Neither Yahoo nor Screener has financials for this company right now.")
     except Exception: raise HTTPException(503, "Couldn't load financials right now. Try again in a minute.")
     out["name"] = name_of(to_yahoo(s))
     return out

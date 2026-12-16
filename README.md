@@ -32,7 +32,10 @@ balance sheet, cash flow) and the last 5 quarters, all from Yahoo and shown in â
 of those sit key ratios worked out from the live price, a Good / Average / Weak health check, and
 plain-English strengths and warnings (`fundamentals.py`). Statements are cached for 12 hours.
 Companies that report to Yahoo in US dollars (Infosys, for one) are converted at today's rate.
-SME companies usually have no figures on Yahoo.
+SME companies usually have no figures on Yahoo, so for any Indian company Yahoo has nothing for, the
+figures are read from its public Screener.in page instead (`screener.py`): at most one request every
+3 seconds across the site, each page cached for a day, credited to Screener. SME companies report
+every six months, so they get a half-yearly table instead of a quarterly one.
 
 **US stocks.** About 11,700 US stocks and ETFs (NASDAQ, NYSE, NYSE American, NYSE Arca, Cboe)
 from Nasdaq's public symbol files, saved in `symbols_us.csv`. Internally they carry a `.US`
