@@ -194,7 +194,7 @@ function setUser() {
 }
 
 /* ---------- charts ---------- */
-function lineChart(cv, pts, {fmt = inr, timefmt} = {}) {
+function lineChart(cv, pts, {fmt = inr, timefmt, empty = 'Your portfolio curve appears here as you trade.'} = {}) {
   // Logical height lives in data-h. Setting cv.height also rewrites the height attribute, so reading
   // the attribute back on the next redraw would multiply it by devicePixelRatio every time.
   if (!cv.dataset.h) cv.dataset.h = cv.getAttribute('height');
@@ -203,7 +203,7 @@ function lineChart(cv, pts, {fmt = inr, timefmt} = {}) {
   cv.width = W * dpr; cv.height = H * dpr;
   const c = cv.getContext('2d'); c.scale(dpr, dpr); c.clearRect(0, 0, W, H);
   const css = getComputedStyle(document.documentElement), muted = css.getPropertyValue('--muted'), line = css.getPropertyValue('--line');
-  if (pts.length < 2) { c.fillStyle = muted; c.font = '13px system-ui'; c.textAlign = 'center'; c.fillText('Your portfolio curve appears here as you trade.', W / 2, H / 2); cv._pts = null; return; }
+  if (pts.length < 2) { c.fillStyle = muted; c.font = '13px system-ui'; c.textAlign = 'center'; c.fillText(empty, W / 2, H / 2); cv._pts = null; return; }
   const ys = pts.map(p => p[1]); let lo = Math.min(...ys), hi = Math.max(...ys); if (hi === lo) { hi += 1; lo -= 1; } const pad = (hi - lo) * .12; lo -= pad; hi += pad;
   // Size the right gutter to the widest axis label so large values like 10,00,014 are never clipped.
   c.font = '11px system-ui'; const lv = [0, 1, 2, 3].map(k => lo + (hi - lo) * k / 3), lt = lv.map(v => num(v, (hi - lo) < 20 || v < 1000 ? 2 : 0));
@@ -345,9 +345,18 @@ function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTM
 async function drawStock() {
   if (!sel || !$('#cs')) return; $('#cs').innerHTML = disp(sel); $('#cx').textContent = exc(sel); $('#cn').textContent = fundCache[sel]?.d?.name || ''; chartPrice();
   const wrap = $('#cwrap'); wrap.classList.add('loading');
-  try { const h = await api(`/api/history?symbol=${encodeURIComponent(sel)}&range=${range}`), cv = $('#sc'); if (!cv) return; lineChart(cv, h.map(p => [p.t, p.c]), {timefmt: ['1D', '5D'].includes(range) ? tf : tfd}); hover(cv); }
-  catch (e) { const cv = $('#sc'); if (cv) lineChart(cv, [], {timefmt: tf}); }
-  finally { wrap.classList.remove('loading'); }
+  const want = `${sel}|${range}`, s = sel, r = range; drawStock.want = want;
+  let h = [];
+  for (let k = 0; k < 2 && h.length < 2; k++) {          // Yahoo sometimes hiccups: try once more
+    try { h = await api(`/api/history?symbol=${encodeURIComponent(s)}&range=${r}`); } catch (e) { h = []; }
+    if (drawStock.want !== want) return;                  // user moved on to another stock or range
+    if (h.length < 2 && !k) await new Promise(ok => setTimeout(ok, 1200));
+  }
+  wrap.classList.remove('loading');
+  const cv = $('#sc'); if (!cv) return;
+  lineChart(cv, h.map(p => [p.t, p.c]), {fmt: v => money(s, v), timefmt: ['1D', '5D'].includes(r) ? tf : tfd,
+    empty: 'Chart unavailable right now. Tap a range to try again.'});
+  if (h.length >= 2) hover(cv);
 }
 /* ---------- financials, under the stock chart ---------- */
 let fview = 'overview';
