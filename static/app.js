@@ -623,7 +623,7 @@ document.addEventListener('click', async e => {
   if (row && !a) { if (isMobile()) return openSheet(row.dataset.s); sel = row.dataset.s; renderWL(); return setTab('chart'); }
   if (!a) return; const act = a.dataset.a, s = a.dataset.s || (row && row.dataset.s);
   try {
-    if (act === 'fnou') { fno.u = a.dataset.v; fno.exp = ''; fno.dirty = true; return renderTabs(); }
+    if (act === 'fnou') { fno.u = a.dataset.v; if (fno.u.startsWith('US:')) fno.us = fno.u.slice(3); fno.exp = ''; fno.dirty = true; return renderTabs(); }
     if (act === 'buy') openTicket(s, 'BUY', a.dataset.p, +a.dataset.px || 0);
     else if (act === 'sell') openTicket(s, 'SELL', a.dataset.p, +a.dataset.px || 0);
     else if (act === 'idx') { sel = s; renderWL(); await setTab('chart'); $('#tabs').scrollIntoView({behavior: 'smooth', block: 'start'}); }
@@ -671,12 +671,17 @@ if (sb) {
 
 /* ---------- F&O: option chains ---------- */
 const fno = {u: 'NIFTY', exp: '', us: 'AAPL', dirty: false, data: null};
+// The US stocks and funds with the most actively traded options
+const US_PICKS = [['SPY', 'S&P 500 ETF'], ['QQQ', 'Nasdaq 100 ETF'], ['NVDA', 'NVIDIA'], ['TSLA', 'Tesla'], ['AAPL', 'Apple'],
+  ['AMZN', 'Amazon'], ['MSFT', 'Microsoft'], ['META', 'Meta'], ['GOOGL', 'Alphabet'], ['AMD', 'AMD'], ['PLTR', 'Palantir'], ['IWM', 'Russell 2000 ETF']];
 function fnoControls(d) {
   const usMode = !['NIFTY', 'BANKNIFTY'].includes(fno.u);
   return `<div class="fnobar"><div class="seg">${[['NIFTY', 'NIFTY'], ['BANKNIFTY', 'BANK NIFTY'], ['US', 'US options']].map(([k, l]) =>
       `<button data-a="fnou" data-v="${k === 'US' ? 'US:' + esc(fno.us) : k}" class="${(k === 'US' ? usMode : fno.u === k) ? 'on' : ''}">${l}</button>`).join('')}</div>
     ${usMode ? `<form id="fnous" class="fnous"><input id="fnosym" value="${esc(fno.us)}" maxlength="6" autocapitalize="characters" placeholder="AAPL"><button>Load</button></form>` : ''}
-    ${d ? `<select id="fnoexp" aria-label="Expiry">${d.expiries.map(e => `<option value="${e}" ${e === d.expiry ? 'selected' : ''}>${fnoDate(e)}</option>`).join('')}</select>` : ''}</div>`;
+    ${d ? `<select id="fnoexp" aria-label="Expiry">${d.expiries.map(e => `<option value="${e}" ${e === d.expiry ? 'selected' : ''}>${fnoDate(e)}</option>`).join('')}</select>` : ''}</div>
+    ${usMode ? `<div class="picks"><span class="mut">Popular:</span>${US_PICKS.map(([t, n]) =>
+      `<button data-a="fnou" data-v="US:${t}" title="${n}" class="${fno.us === t ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}`;
 }
 const fnoDate = e => { const d = new Date(e + 'T00:00:00'); return d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: '2-digit', weekday: 'short'}); };
 async function fnoView() {

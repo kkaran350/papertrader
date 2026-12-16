@@ -300,11 +300,21 @@ body.stale :is(#idx,#stats,#wl,#tbl){opacity:.6;transition:opacity .3s}   /* las
 .chain th{position:sticky;top:0;background:var(--panel);z-index:1;padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);border-bottom:1px solid var(--line)}
 .chain td{padding:6px 8px;border-bottom:1px solid var(--line)}
 .chain td.k{text-align:center;font-weight:700;background:var(--panel2);width:90px}.chain td.k small{display:block;font-weight:500;font-size:10px;color:var(--muted)}
-.chain td.cp{white-space:nowrap}.chain td.cp > *{vertical-align:middle}
+.chain td.cp{white-space:nowrap;width:45%}.chain td.cp > *{vertical-align:middle}
 .chain td.cp .cpx{display:inline-grid;min-width:70px;text-align:right}.chain td.cp .cpx small{font-size:10.5px}
 .chain td.cp .cbs{display:inline-flex;gap:4px;margin:0 6px}.chain td.cp .mini{padding:3px 8px}
 .chain tr td:first-child{text-align:right}.chain tr td:first-child .cbs{float:left;margin:0}
 .chain td.itm{background:color-mix(in srgb,var(--accent) 7%,transparent)}
 .chain tr.atm td{border-top:2px solid var(--accent);border-bottom:2px solid var(--accent)}
 @media(max-width:900px){.chainwrap{max-height:62vh;margin:0 10px 12px}.fnobar,.fnohead{padding-left:12px;padding-right:12px}.futs{padding:0 10px 6px}
-  .chain td{padding:5px 4px}.chain td.cp .cpx small{display:none}.chain td.cp .cpx{min-width:52px}.chain td.k{width:64px}.chain td.cp .mini{padding:3px 6px}}
+  .chain td{padding:5px 4px}.chain td.cp .cpx small{display:none}.chain td.cp .cpx{min-width:52px}.chain td.k{width:64px}.chain td.cp .mini{padding:3px 6px}
+  /* the chain stays a real table (the tab area turns tables into cards on phones) */
+  .tbl table.chain{display:table}.tbl .chain thead{display:table-header-group}.tbl .chain tbody{display:table-row-group}
+  .tbl .chain tr{display:table-row;padding:0;border:0}
+  .tbl .chain td,.tbl .chain th{display:table-cell;width:auto;padding:5px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+  .tbl .chain td:before{content:none}.tbl .chain td.k{width:64px;text-align:center}.tbl .chain td.cp{text-align:right}
+  .tbl .chain tr.atm td{border-top:2px solid var(--accent);border-bottom:2px solid var(--accent)}}
+.picks{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 16px 2px;font-size:13px}
+.picks button{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:4px 11px;font:inherit;font-weight:600;cursor:pointer}
+.picks button:hover{border-color:var(--accent)}.picks button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+@media(max-width:900px){.picks{padding:6px 12px 2px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.picks button{flex:none}}
