@@ -691,9 +691,9 @@ async function fnoView() {
       <div><button class="mini b" data-a="buy" data-s="${esc(f.symbol)}" data-p="NRML" data-px="${f.price}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(f.symbol)}" data-p="NRML" data-px="${f.price}">Sell</button></div></div>`).join('');
   const note = d.theoretical
     ? `🧪 <b>Simulated prices.</b> There's no free live feed of NSE F&O prices, so these are worked out from the live ${esc(d.name)} and India VIX (${num(d.vix)}) with the Black-76 formula. They move, decay and react to volatility like real ones, but aren't exchange prices.`
-    : `🇺🇸 <b>Real US option prices</b> from Yahoo (delayed). Price is the bid/ask midpoint, or the last trade outside market hours. 1 contract = 100 shares; buying only.`;
+    : `🇺🇸 <b>Real US option prices</b> from Yahoo (delayed). ${d.source === 'last' ? 'Prices are each contract\'s last trade, so quiet strikes can lag.' : 'Price is the bid/ask midpoint, or the last trade outside market hours.'} 1 contract = 100 shares; buying only.`;
   return `${fnoControls(d)}
-    <div class="fnohead"><div><span class="mut">${esc(d.name)}</span> <b class="num">${us ? usd(d.spot) : num(d.spot)}</b></div><div><span class="mut">Lot</span> <b class="num">${d.lot}</b></div><div><span class="mut">ATM strike</span> <b class="num">${cs}${num(d.atm, 0)}</b></div></div>
+    <div class="fnohead"><div><span class="mut">${esc(d.name)}</span> <b class="num">${us ? usd(d.spot) : num(d.spot)}</b></div><div><span class="mut">Lot</span> <b class="num">${d.lot}</b></div><div><span class="mut">ATM strike</span> <b class="num">${cs}${num(d.atm, d.atm % 1 ? 2 : 0)}</b></div></div>
     <p class="fnonote">${note}</p>
     ${futs ? `<h4 class="fsub">Futures</h4><div class="futs">${futs}</div>` : ''}
     <h4 class="fsub">Options · expiry ${fnoDate(d.expiry)}</h4>
