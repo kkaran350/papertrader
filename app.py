@@ -13,6 +13,7 @@ from db import DB
 from engine import Engine, Rejected, IST, market_open, today_ist
 from symbols import search as sym_search, name_of
 import fundamentals as fund
+from data import INDICES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -75,6 +76,7 @@ def user(request: Request):
     return u
 
 def check_symbol(s):
+    if (s or "").upper() in INDICES: return s.upper()           # NIFTY 50, SENSEX...: chart and quote only
     if not SYMBOL_RE.match(s or ""): raise HTTPException(400, "Invalid symbol")
     return s.upper()
 
@@ -137,6 +139,7 @@ def history(symbol: str, range: str = "1D", u=Depends(user)):
 def fundamentals(symbol: str, u=Depends(user)):
     limit(("q", u["id"]), 60)
     s = check_symbol(symbol)
+    if s in INDICES: raise HTTPException(400, "Indices have no company financials")
     try: price = eng.p.quote(s)["price"]
     except Exception: price = None
     try: out = fund.get(s, price)

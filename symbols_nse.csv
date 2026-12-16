@@ -34,6 +34,7 @@ ABCAPITAL,Aditya Birla Capital Limited,EQ
 ABCIND,ABC Industries India Limited,EQ
 ABDL,Allied Blenders and Distillers Limited,EQ
 ABFRL,Aditya Birla Fashion and Retail Limited,EQ
+ABGSEC,Aditya Birla Sun Life CRISIL Broad Based Gilt ETF,ETF
 ABH,ABH Healthcare Limited,SM
 ABHAPOWER,Abha Power and Steel Limited,ST
 ABINFRA,A B Infrabuild Limited,EQ
@@ -41,7 +42,13 @@ ABLBL,Aditya Birla Lifestyle Brands Limited,EQ
 ABMINTLLTD,ABM International Limited,BE
 ABMKNO,ABM Knowledgeware Limited,EQ
 ABREL,Aditya Birla Real Estate Limited,EQ
+ABSL10BANK,BSE Top 10 Banks Index ETF,ETF
 ABSLAMC,Aditya Birla Sun Life AMC Limited,EQ
+ABSLBANETF,Nifty Bank ETF,ETF
+ABSLLIQUID,Aditya Birla Sun Life CRISIL Overnight Fund AI ETF,ETF
+ABSLMSCIN,MSCI India Index ETF,ETF
+ABSLNN50ET,Nifty Next 50 ETF,ETF
+ABSLPSE,Aditya Birla Sun Life Nifty PSE ETF,ETF
 ABSMARINE,ABS Marine Services Limited,SM
 ACC,ACC Limited,EQ
 ACCELYA,Accelya Solutions India Limited,EQ
@@ -57,6 +64,7 @@ ACGL,Automobile Corporation of Goa Limited,EQ
 ACI,Archean Chemical Industries Limited,EQ
 ACL,Andhra Cements Limited,EQ
 ACMESOLAR,Acme Solar Holdings Limited,EQ
+ACOL,Aditya Creative Ornaments Limited,ST
 ACSTECH,ACS Technologies Limited,EQ
 ACTIVEINFR,Active Infrastructures Limited,SM
 ACUTAAS,Acutaas Chemicals Limited,EQ
@@ -158,8 +166,11 @@ ALMONDZ,Almondz Global Securities Limited,BE
 ALOKINDS,Alok Industries Limited,EQ
 ALPA,Alpa Laboratories Limited,EQ
 ALPEXSOLAR,Alpex Solar Limited,SM
+ALPHA,NIFTY Alpha 50 Index ETF,ETF
+ALPHAETF,Mirae Asset Nifty 200 Alpha 30 ETF,ETF
 ALPHAGEO,Alphageo (India) Limited,EQ
 ALPINETEX,Alpine Texworld Limited,EQ
+ALPL30IETF,Nifty Alpha Low-Volatility 30 Index ETF,ETF
 ALUFLUOR,Alufluoride Limited,BE
 ALUWIND,ALUWIND INFRA-TECH LIMITED,SM
 AMAGI,Amagi Media Labs Limited,EQ
@@ -203,7 +214,13 @@ ANUHPHR,Anuh Pharma Limited,EQ
 ANUP,The Anup Engineering Limited,EQ
 ANURAS,Anupam Rasayan India Limited,EQ
 ANYA,Anya Polytech & Fertilizers Limited,SM
+AONEGOLD,Domestic price of Gold ETF,ETF
+AONELIQUID,Nifty 1D Rate Index ETF,ETF
+AONENIFTY,Nifty 50 Index ETF,ETF
+AONESILVER,Domestic price of Silver ETF,ETF
 AONESTEELS,A-One Steels India Limited,EQ
+AONETMMQ50,Nifty Total Market Momentum Quality 50 TRI ETF,ETF
+AONETOTAL,Nifty Total Market Index ETF,ETF
 APARINDS,Apar Industries Limited,EQ
 APCL,Anjani Portland Cement Limited,EQ
 APCOTEXIND,Apcotex Industries Limited,EQ
@@ -229,6 +246,7 @@ ARCHIES,Archies Limited,EQ
 ARCIIL,ARC Insulation & Insulators Limited,SM
 ARCIL,Asset Reconstruction Company (India) Limited,EQ
 ARCL,ARCL Organics Limited,EQ
+ARCOTECH,Arcotech Limited,BE
 ARDEE,Ardee Industries Limited,EQ
 ARE&M,Amara Raja Energy & Mobility Limited,EQ
 ARENTERP,Rajdarshan Industries Limited,BE
@@ -313,6 +331,8 @@ AUSL,Aditya Ultra Steel Limited,SM
 AUSOMENT,Ausom Enterprise Limited,EQ
 AUSTENG,Austin Engineering Company Limited,EQ
 AUTOAXLES,Automotive Axles Limited,EQ
+AUTOBEES,Nifty Auto TRI ETF,ETF
+AUTOIETF,Nifty Auto Index ETF,ETF
 AUTOIND,Autoline Industries Limited,EQ
 AVADHSUGAR,Avadh Sugar & Energy Limited,EQ
 AVALON,Avalon Technologies Limited,EQ
@@ -378,9 +398,20 @@ BANARISUG,Bannari Amman Sugars Limited,EQ
 BANCOINDIA,Banco Products (I) Limited,EQ
 BANDHANBNK,Bandhan Bank Limited,EQ
 BANG,Bang Overseas Limited,EQ
+BANK10ADD,BSE Top 10 Banks Index (TRI) ETF,ETF
+BANK10BETF,Bajaj Finserv BSE Top 10 Banks ETF,ETF
 BANKA,Banka BioLoo Limited,BE
+BANKADD,DSP Nifty Bank ETF,ETF
 BANKBARODA,Bank of Baroda,EQ
+BANKBEES,Nifty Bank ETF,ETF
+BANKBETA,Nifty Bank ETF,ETF
+BANKBETF,Bajaj Finserv Nifty Bank ETF,ETF
+BANKCASE,BSE Top 10 Banks ETF,ETF
+BANKETF,Mirae Asset Nifty Bank ETF,ETF
+BANKIETF,Nifty Bank ETF,ETF
 BANKINDIA,Bank of India,EQ
+BANKNIFTY1,Nifty Bank ETF,ETF
+BANKPSU,Nifty PSU Bank Total Return Index ETF,ETF
 BANSALWIRE,Bansal Wire Industries Limited,EQ
 BANSWRAS,Banswara Syntex Limited,EQ
 BARFLEX,Barflex Polyfilms Limited,SM
@@ -391,7 +422,10 @@ BATAINDIA,Bata India Limited,EQ
 BATLIBOI,Batliboi Limited,EQ
 BAWEJA,Baweja Studios Limited,SM
 BAYERCROP,Bayer Cropscience Limited,EQ
+BBETF0432,Nifty BHARAT Bond Index - April 2032 ETF,ETF
 BBL,Bharat Bijlee Limited,EQ
+BBNPNBETF,Baroda BNP Paribas NIFTY Bank ETF,ETF
+BBNPPGOLD,Baroda BNP Paribas Gold ETF,ETF
 BBOX,Black Box Limited,EQ
 BBTC,The Bombay Burmah Trading Corporation Limited,EQ
 BBTCL,B&B Triplewall Containers Limited,EQ
@@ -419,6 +453,7 @@ BESTAGRO,Best Agrolife Limited,EQ
 BETA,Beta Drugs Limited,EQ
 BEWLTD,BEW Engineering Limited,SM
 BFINVEST,BF Investment Limited,EQ
+BFSI,Nifty Financial Services Index ETF,ETF
 BFUTILITIE,BF Utilities Limited,EQ
 BGRENERGY,BGR Energy Systems Limited,BE
 BHADORA,Bhadora Industries Limited,SM
@@ -448,9 +483,11 @@ BIOPOL,Biopol Chemicals Limited,ST
 BIRDYS,Grill Splendour Services Limited,SM
 BIRLACABLE,Birla Cable Limited,EQ
 BIRLACORPN,Birla Corporation Limited,EQ
+BIRLALIQID,CRISIL Liquid Overnight ETF,ETF
 BIRLAMONEY,Aditya Birla Money Limited,EQ
 BIRLANU,BirlaNu Limited,EQ
 BIRLAPREC,Birla Precision Technologies Limited,EQ
+BIRLATOTAL,BSE Total Market ETF,ETF
 BLACKBUCK,BLACKBUCK LIMITED,EQ
 BLACKROSE,Black Rose Inds. Limited,EQ
 BLAL,BEML Land Assets Limited,EQ
@@ -462,7 +499,7 @@ BLKASHYAP,B. L. Kashyap and Sons Limited,EQ
 BLS,BLS International Services Limited,EQ
 BLSE,BLS E-Services Limited,EQ
 BLSPOLY,BLS Polymers Limited,EQ
-BLUECHIP,Blue Chip India Limited,EQ
+BLUECHIP,Blue Chip India Limited,BE
 BLUECLOUDS,Blue Cloud Softech Solutions Limited,EQ
 BLUECOAST,Blue Coast Hotels Limited,EQ
 BLUEDART,Blue Dart Express Limited,EQ
@@ -478,6 +515,7 @@ BMLL,Bio Medica Laboratories Limited,SM
 BMWVENTLTD,BMW Ventures Limited,EQ
 BNAGROCHEM,BN Agrochem Limited,EQ
 BNALTD,B & A Limited,BE
+BNKETFAXIS,Nifty Bank ETF,ETF
 BODALCHEM,Bodal Chemicals Limited,BE
 BOHRAIND,Bohra Industries Limited,EQ
 BOMDYEING,Bombay Dyeing & Mfg Company Limited,EQ
@@ -506,8 +544,12 @@ BRITANNIA,Britannia Industries Limited,EQ
 BRNL,Bharat Road Network Limited,EQ
 BROOKS,Brooks Laboratories Limited,EQ
 BSE,BSE Limited,EQ
+BSE500IETF,S&P BSE 500 index ETF,ETF
 BSHSL,Bombay Super Hybrid Seeds Limited,EQ
 BSL,BSL Limited,EQ
+BSLGOLDETF,Gold ETF,ETF
+BSLNIFTY,Nifty 50 ETF,ETF
+BSLSENETFG,BSE SENSEX Index ETF,ETF
 BSOFT,BIRLASOFT LIMITED,EQ
 BTML,Bodhi Tree Multimedia Limited,EQ
 BTTL,Bhilwara Technical Textiles Limited,EQ
@@ -538,6 +580,7 @@ CARERATING,CARE Ratings Limited,EQ
 CARRARO,Carraro India Limited,EQ
 CARTRADE,Cartrade Tech Limited,EQ
 CARYSIL,CARYSIL LIMITED,EQ
+CASHIETF,BSE Liquid Rate Index ETF,ETF
 CASTROLIND,Castrol India Limited,EQ
 CBAZAAR,Net Avenue Technologies Limited,SM
 CCAVENUE,AvenuesAI Limited,EQ
@@ -553,6 +596,7 @@ CELEBRITY,Celebrity Fashions Limited,EQ
 CELLECOR,Cellecor Gadgets Limited,SM
 CELLO,Cello World Limited,EQ
 CELLPOINT,Cell Point (India) Limited,SM
+CEMNTGROWW,Nifty Cements Index TRI ETF,ETF
 CEMPRO,Cemindia Projects Limited,EQ
 CENTENKA,Century Enka Limited,EQ
 CENTEXT,Century Extrusions Limited,EQ
@@ -578,10 +622,12 @@ CHEMBONDCH,Chembond Chemicals Limited,EQ
 CHEMCON,Chemcon Speciality Chemicals Limited,EQ
 CHEMCRUX,Chemcrux Enterprises Limited,EQ
 CHEMFAB,Chemfab Alkalis Limited,EQ
+CHEMICAL,Nifty Chemicals Index (TRI) ETF,ETF
 CHEMPLASTS,Chemplast Sanmar Limited,EQ
 CHENNPETRO,Chennai Petroleum Corporation Limited,EQ
 CHETANA,Chetana Education Limited,SM
 CHEVIOT,Cheviot Company Limited,EQ
+CHOICEGOLD,Gold ETF,ETF
 CHOICEIN,Choice International Limited,EQ
 CHOLAFIN,Cholamandalam Investment and Finance Company Limited,EQ
 CHOLAHLDNG,Cholamandalam Financial Holdings Limited,EQ
@@ -616,6 +662,7 @@ COHANCE,Cohance Lifesciences Limited,EQ
 COLPAL,Colgate Palmolive (India) Limited,EQ
 COMFINTE,Comfort Intech Limited,BE
 COMMITTED,Committed Cargo Care Limited,SM
+COMMOIETF,ICICI Prudential Nifty Commodities ETF,ETF
 COMPEAU,Competent Automobiles Company Limited,EQ
 COMPUSOFT,Compucom Software Limited,EQ
 COMSYN,Commercial Syn Bags Limited,EQ
@@ -623,7 +670,12 @@ CONCOR,Container Corporation of India Limited,EQ
 CONCORDBIO,Concord Biotech Limited,EQ
 CONFIPET,Confidence Petroleum India Limited,EQ
 CONNPLEX,Connplex Cinemas Limited,SM
+CONS,Kotak Nifty India Consumption ETF,ETF
 CONSOFINVT,Consolidated Finvest & Holdings Limited,EQ
+CONSUMAXIS,NIFTY India Consumption Index ETF,ETF
+CONSUMBEES,Nifty India Consumption TRI ETF,ETF
+CONSUMER,Nifty India New AgeConsumption ETF,ETF
+CONSUMIETF,Nifty India Consumption Index ETF,ETF
 CONTI,Continental Seeds and Chemicals Limited,SM
 CONTROLPR,Control Print Limited,EQ
 COOLCAPS,Cool Caps Industries Limited,SM
@@ -640,6 +692,7 @@ CPEDU,Career Point Edutech Limited,EQ
 CPL,Captain Polyplast Limited,EQ
 CPPLUS,Aditya Infotech Limited,EQ
 CPS,C P S Shapers Limited,SM
+CPSEETF,CPSE ETF,ETF
 CRAFTSMAN,Craftsman Automation Limited,EQ
 CRAMC,Canara Robeco Asset Management Company Limited,EQ
 CRAVATEX,Cravatex Limited,EQ
@@ -713,6 +766,7 @@ DEEPA,Deepa Jewellers Limited,EQ
 DEEPAKFERT,Deepak Fertilizers and Petrochemicals Corporation Limited,EQ
 DEEPAKNTR,Deepak Nitrite Limited,EQ
 DEEPINDS,Deep Industries Limited,EQ
+DEFENCE,BSE India Defence ETF,ETF
 DELAPLEX,Delaplex Limited,ST
 DELHIVERY,Delhivery Limited,EQ
 DELPHIFX,DELPHI WORLD MONEY LIMITED,EQ
@@ -758,8 +812,10 @@ DIRL,Dhanuka Infra Realty Limited,SM
 DISAQ,Disa India Limited,EQ
 DISHTV,Dish TV India Limited,EQ
 DIVGIITTS,Divgi Torqtransfer Systems Limited,EQ
+DIVIDEND,BSE 500 Dividend Leaders ETF,ETF
 DIVINEHIRA,Divine Hira Jewellers Limited,SM
 DIVISLAB,Divi's Laboratories Limited,EQ
+DIVOPPBEES,Nifty Dividend Opportunities 50 TRI ETF,ETF
 DIVYADHAN,Divyadhan Recycling Industries Limited,SM
 DIXON,Dixon Technologies (India) Limited,EQ
 DJML,DJ Mediaprint & Logistics Limited,EQ
@@ -807,19 +863,27 @@ E2ERAIL,E To E Transportation Infrastructure Limited,SM
 EASEMYTRIP,Easy Trip Planners Limited,EQ
 EASTSILK,Eastern Silk Industries Limited,BE
 EASTWEST,East West Freight Carriers Limited,EQ
+EBANK10,BSE Top 10 Bank Total Return Index ETF,ETF
+EBANKNIFTY,Edelweiss Nifty Bank ETF,ETF
+EBBETF0430,Nifty BHARAT Bond ETF,ETF
+EBBETF0431,Nifty BHARAT Bond ETF,ETF
+EBBETF0433,BHARAT Bond ETF-April 2033,ETF
 EBGNG,GNG Electronics Limited,EQ
 EBIX,EBIX Limited,EQ
+ECAPINSURE,BSE Capital Markets & Insurance Total Return Index ETF,ETF
 ECLERX,eClerx Services Limited,EQ
 ECOLINE,Ecoline Exim Limited,SM
 ECORECO,Eco Recycling Limited,EQ
 ECOSMOBLTY,Ecos (India) Mobility & Hospitality Limited,EQ
 EDELALTS,EAAA India Alternatives Limited,EQ
 EDELWEISS,Edelweiss Financial Services Limited,EQ
+EENERGY,Nifty Energy ETF,ETF
 EEPL,Eppeltone Engineers Limited,SM
 EFACTOR,E Factor Experiences Limited,SM
 EFCIL,EFC (I) Limited,EQ
 EFFWA,Effwa Infra & Research Limited,SM
 EFORCE,Electro Force (India) Limited,SM
+EGOLD,Edelweiss Gold ETF,ETF
 EICHERMOT,Eicher Motors Limited,EQ
 EIDPARRY,EID Parry India Limited,EQ
 EIEL,Enviro Infra Engineers Limited,EQ
@@ -840,14 +904,18 @@ ELGIEQUIP,Elgi Equipments Limited,EQ
 ELGIRUBCO,Elgi Rubber Company Limited,EQ
 ELGNZ,Eleganz Interiors Limited,SM
 ELIN,Elin Electronics Limited,EQ
+ELIQUID,Nifty 1D Rate Index (Debt Index) ETF,ETF
 ELITECON,Elitecon International Limited,EQ
 ELLEN,Ellenbarrie Industrial Gases Limited,EQ
+ELM250,Nifty LargeMidcap 250 TRI ETF,ETF
+ELMDIV,Index (BSE LargeMid (60:40) Stable Dividend 50) ETF,ETF
 EMAMILTD,Emami Limited,EQ
 EMAMIPAP,Emami Paper Mills Limited,EQ
 EMAMIREAL,Emami Realty Limited,EQ
 EMAPARTNER,EMA Partners India Limited,SM
 EMBDL,Embassy Developments Limited,EQ
 EMCURE,Emcure Pharmaceuticals Limited,EQ
+EMETAL,Nifty Metal Total Return Index ETF,ETF
 EMIL,Electronics Mart India Limited,EQ
 EMKAY,Emkay Global Financial Services Limited,EQ
 EMKAYTOOLS,Emkay Taps and Cutting Tools Limited,SM
@@ -858,12 +926,17 @@ EMPIND,Empire Industries Limited,EQ
 EMPOWER,Empower India Limited,EQ
 EMSLIMITED,EMS Limited,EQ
 EMUDHRA,eMudhra Limited,EQ
+EMULTIMQ,Nifty500 Multicap Momentum Quality 50 Total Return Index ETF,ETF
 ENCOMPAS,Encompass Design India Limited,SM
 ENCUBE,Encube Ethicals Limited,EQ
 ENDURANCE,Endurance Technologies Limited,EQ
+ENERGY,Nifty Energy ETF,ETF
+ENERGYAXIS,Nifty Energy ETF,ETF
 ENERGYDEV,Energy Development Company Limited,EQ
+ENEXT50,Nifty Next 50 Total Return Index ETF,ETF
 ENFUSE,Enfuse Solutions Limited,SM
 ENGINERSIN,Engineers India Limited,EQ
+ENIFTY,Nifty 50 TRI ETF,ETF
 ENIL,Entertainment Network (India) Limited,EQ
 ENKEIWHEL,Enkei Wheels (India) Limited,EQ
 ENNATURE,Ennature Bio Pharma Limited,BE
@@ -876,6 +949,9 @@ EPACKPEB,EPack Prefab Technologies Limited,EQ
 EPIGRAL,Epigral Limited,EQ
 EPL,EPL Limited,EQ
 EPWINDIA,EPW India Limited,SM
+EQUAL200,BSE 200 Equal Weight ETF,ETF
+EQUAL50,Nifty50 Equal Weight ETF,ETF
+EQUAL50ADD,NIFTY 50 Equal Weight Index ETF,ETF
 EQUIPPP,Equippp Social Impact Technologies Limited,BE
 EQUITASBNK,Equitas Small Finance Bank Limited,EQ
 ERIS,Eris Lifesciences Limited,EQ
@@ -884,7 +960,10 @@ ESAFSFB,ESAF Small Finance Bank Limited,EQ
 ESCONET,Esconet Technologies Limited,ST
 ESCORTS,Escorts Kubota Limited,EQ
 ESDS,ESDS Software Solution Limited,EQ
+ESENSEX,BSE Sensex TRI ETF,ETF
 ESFL,Essen Speciality Films Limited,EQ
+ESG,NIFTY100 ESG SECTOR LEADERS ETF,ETF
+ESILVER,Edelweiss Silver ETF,ETF
 ESPRIT,Esprit Stones Limited,SM
 ESSARSHPNG,Essar Shipping Limited,EQ
 ESSENTIA,Integra Essentia Limited,EQ
@@ -900,6 +979,8 @@ EUROTEXIND,Eurotex Industries and Exports Limited,BE
 EVENTIONS,Eventions Limited,SM
 EVEREADY,Eveready Industries India Limited,EQ
 EVERESTIND,Everest Industries Limited,EQ
+EVIETF,Nifty EV & New Age Automotive ETF,ETF
+EVINDIA,Nifty EV and New Age Automotive Total Return Index ETF,ETF
 EVONILE,Evonile Pharma Limited,EQ
 EXCELINDUS,Excel Industries Limited,EQ
 EXCELLENT,Excellent Wires and Packaging Limited,ST
@@ -913,6 +994,7 @@ FABTECH,Fabtech Technologies Limited,EQ
 FACT,Fertilizers and Chemicals Travancore Limited,EQ
 FAIRCHEMOR,Fairchem Organics Limited,EQ
 FALCONTECH,Falcon Technoprojects India Limited,SM
+FARBEES,CRISIL-IBX FAR Gilt ETF,ETF
 FASCINATE,Fascinate Textiles Limited,ST
 FAZE3Q,Faze Three Limited,EQ
 FCL,Fineotex Chemical Limited,EQ
@@ -933,6 +1015,7 @@ FILATFASH,Filatex Fashions Limited,EQ
 FINBUD,Finbud Financial Services Limited,SM
 FINCABLES,Finolex Cables Limited,EQ
 FINEORG,Fine Organic Industries Limited,EQ
+FINIETF,ICICI Prudential Nifty Financial Services Ex-Bank ETF,ETF
 FINKURVE,Finkurve Financial Services Limited,EQ
 FINOPB,Fino Payments Bank Limited,EQ
 FINPIPE,Finolex Industries Limited,EQ
@@ -940,10 +1023,13 @@ FIRSTCRY,Brainbees Solutions Limited,EQ
 FISCHER,Fischer Medical Ventures Limited,EQ
 FIVESTAR,Five-Star Business Finance Limited,EQ
 FLAIR,Flair Writing Industries Limited,EQ
+FLEXIADD,Nifty500 Flexicap Quality 30 TRI ETF,ETF
 FLEXITUFF,Flexituff Ventures International Limited,BE
 FLFL,Future Lifestyle Fashions Limited,BZ
 FLUOROCHEM,Gujarat Fluorochemicals Limited,EQ
 FLYSBS,FlySBS Aviation Limited,SM
+FMCGADD,Nifty FMCG Index (TRI) ETF,ETF
+FMCGIETF,Nifty FMCG Index ETF,ETF
 FMGOETZE,Federal-Mogul Goetze (India) Limited.,EQ
 FMNL,Future Market Networks Limited,EQ
 FOCE,Foce India Limited,SM
@@ -1014,6 +1100,9 @@ GICL,Globe International Carriers Limited,EQ
 GICRE,General Insurance Corporation of India,EQ
 GILLANDERS,Gillanders Arbuthnot & Company Limited,EQ
 GILLETTE,Gillette India Limited,EQ
+GILT10BETA,UTI Nifty 10 yr Benchmark G-Sec ETF,ETF
+GILT5BETA,UTI Nifty 5 yr Benchmark G-Sec ETF,ETF
+GILT5YBEES,Nifty 5 yr Benchmark G-Sec Index ETF,ETF
 GINNIFILA,Ginni Filaments Limited,EQ
 GIPCL,Gujarat Industries Power Company Limited,EQ
 GIRIRAJ,Giriraj Civil Developers Limited,ST
@@ -1058,8 +1147,18 @@ GODREJPROP,Godrej Properties Limited,EQ
 GOKEX,Gokaldas Exports Limited,EQ
 GOKUL,Gokul Refoils and Solvent Limited,EQ
 GOKULAGRO,Gokul Agro Resources Limited,EQ
+GOLD1,Gold ETF,ETF
+GOLD360,Commodity-Gold ETF,ETF
+GOLDADD,DSP Gold ETF,ETF
+GOLDAXIS,Gold ETF,ETF
+GOLDBEES,Gold ETF,ETF
+GOLDBETA,Gold ETF,ETF
+GOLDBND,Commodity - Gold ETF,ETF
+GOLDCASE,Zerodha Gold ETF,ETF
 GOLDENTOBC,Golden Tobacco Limited,BZ
+GOLDETF,Mirae Asset Gold ETF,ETF
 GOLDIAM,Goldiam International Limited,EQ
+GOLDIETF,Gold ETF,ETF
 GOLDKART,Goldkart Jewels Limited,SM
 GOLDSTAR,Goldstar Power Limited,ST
 GOLDTECH,AION-TECH SOLUTIONS LIMITED,EQ
@@ -1097,9 +1196,36 @@ GRINFRA,G R Infraprojects Limited,EQ
 GRMOVER,GRM Overseas Limited,EQ
 GROBTEA,The Grob Tea Company Limited,EQ
 GROWW,Billionbrains Garage Ventures Limited,EQ
+GROWWCAPM,Nifty Capital Markets Index ETF,ETF
+GROWWCHEM,Nifty Chemicals Index - TRI ETF,ETF
+GROWWDEFNC,Nifty India Defence Index- Total Return Index ETF,ETF
+GROWWEV,Nifty EV and New Age Automotive Index ETF,ETF
+GROWWGOLD,Commodity ETF,ETF
+GROWWHOSPI,BSE Hospitals Index ETF,ETF
+GROWWLIQID,Nifty 1D Rate Index ETF,ETF
+GROWWLOVOL,Nifty 500 Low Volatility 50 Index TRI ETF,ETF
+GROWWMC150,Nifty Midcap 150 Index - TRI ETF,ETF
+GROWWMETAL,Nifty Metal Index ETF,ETF
+GROWWMOM50,Nifty 500 Momentum 50 Index- Total Return Index ETF,ETF
+GROWWN200,Nifty 200 Index- Total Return Index ETF,ETF
+GROWWNET,Index ETF,ETF
+GROWWNIFTY,Nifty 50 Index - TRI ETF,ETF
+GROWWNXT50,Index ETF,ETF
+GROWWPOWER,BSE Power Index - TRI ETF,ETF
+GROWWPSE,Nifty PSE Index - TRI ETF,ETF
+GROWWPSUBK,Nifty PSU Bank Index - TRI ETF,ETF
+GROWWRAIL,Nifty India Railways PSU Index ETF,ETF
+GROWWRLTY,Index ETF,ETF
+GROWWSC250,Nifty Smallcap 250 Index - TRI ETF,ETF
+GROWWSLVR,Commodity-Silver ETF,ETF
 GRPLTD,GRP Limited,EQ
 GRSE,Garden Reach Shipbuilders & Engineers Limited,EQ
 GRWRHITECH,Garware Hi-Tech Films Limited,EQ
+GSEC10ABSL,CRISIL 10 Year Gilt ETF,ETF
+GSEC10ADD,Nifty 10 yr Benchmark G-Sec ETF,ETF
+GSEC10IETF,ICICI Prudential Nifty 10 yr Benchmark G-Sec ETF,ETF
+GSEC10YEAR,Mirae Asset Nifty 8-13 yr G-Sec ETF,ETF
+GSEC5IETF,Nifty 5 yr Benchmark G-Sec Index ETF,ETF
 GSFC,Gujarat State Fertilizers & Chemicals Limited,EQ
 GSLSU,Global Surfaces Limited,BE
 GSMFOILS,GSM Foils Limited,SM
@@ -1156,11 +1282,36 @@ HCLTECH,HCL Technologies Limited,EQ
 HDBFS,HDB Financial Services Limited,EQ
 HDFCAMC,HDFC Asset Management Company Limited,EQ
 HDFCBANK,HDFC Bank Limited,EQ
+HDFCBSE500,HDFC S&P BSE 500 ETF,ETF
+HDFCGOLD,Gold ETF,ETF
+HDFCGROWTH,HDFC NIFTY Growth Sectors 15 ETF,ETF
 HDFCLIFE,HDFC Life Insurance Company Limited,EQ
+HDFCLIQUID,HDFC Nifty 1D Rate Liquid ETF,ETF
+HDFCLOWVOL,HDFC NIFTY100 Low Volatility 30 ETF,ETF
+HDFCMID150,HDFC NIFTY Midcap 150 ETF,ETF
+HDFCMOMENT,HDFC NIFTY200 Momentum 30 ETF,ETF
+HDFCNEXT50,HDFC NIFTY NEXT 50 ETF,ETF
+HDFCNIF100,HDFC NIFTY 100 ETF,ETF
+HDFCNIFBAN,Nifty Bank ETF,ETF
+HDFCNIFIT,HDFC NIFTY IT ETF,ETF
+HDFCNIFTY,Nifty 50 ETF,ETF
+HDFCNIMEG,Nifty Metal Index TRI ETF,ETF
+HDFCPSUBK,HDFC NIFTY PSU BANK ETF,ETF
+HDFCPVTBAN,HDFC NIFTY Private Bank ETF,ETF
+HDFCQUAL,HDFC NIFTY100 Quality 30 ETF,ETF
+HDFCSENSEX,SENSEX ETF,ETF
+HDFCSILVER,HDFC Silver ETF,ETF
+HDFCSML250,HDFC NIFTY Smallcap 250 ETF,ETF
+HDFCVALUE,HDFC NIFTY50 Value 20 ETF,ETF
 HDFIRE,HD Fire Protect Limited,EQ
 HDIL,Housing Development and Infrastructure Limited,BZ
 HEADSUP,Heads UP Ventures Limited,EQ
+HEALTHADD,DSP Nifty Healthcare ETF,ETF
+HEALTHAXIS,Nifty Healthcare Index ETF,ETF
+HEALTHCARE,Nifty 500 Healthcare Index ETF,ETF
+HEALTHIETF,Nifty Healthcare Index ETF,ETF
 HEALTHX,Health X Platform Limited,EQ
+HEALTHY,Nifty Healthcare TRI ETF,ETF
 HECPROJECT,HEC Infra Projects Limited,EQ
 HEGAM,HEG Advanced Materials Limited,EQ
 HEGRAPHITE,HEG Limited,EQ
@@ -1175,6 +1326,7 @@ HEXAGON,Hexagon Nutrition Limited,EQ
 HEXATRADEX,Hexa Tradex Limited,EQ
 HEXT,Hexaware Technologies Limited,EQ
 HFCL,HFCL Limited,EQ
+HFTSEINDIA,FTSE India Equity ETF,ETF
 HGINFRA,H.G. Infra Engineering Limited,EQ
 HGM,HandsOn Global Management (HGM) Limited,EQ
 HGS,Hinduja Global Solutions Limited,EQ
@@ -1206,6 +1358,7 @@ HMAAGRO,HMA Agro Industries Limited,EQ
 HMT,HMT Limited,BZ
 HMVL,Hindustan Media Ventures Limited,EQ
 HNDFDS,Hindustan Foods Limited,EQ
+HNGSNGBEES,Hang Seng Index ETF,ETF
 HOACFOODS,Hoac Foods India Limited,SM
 HOLMARC,Holmarc Opto-Mechatronics Limited,SM
 HOMEFIRST,Home First Finance Company India Limited,EQ
@@ -1220,6 +1373,7 @@ HPL,HPL Electric & Power Limited,EQ
 HPTL,HP Telecom India Limited,ST
 HRHNEXT,HRH Next Services Limited,SM
 HRYNSHP,Hariyana Ship Breakers Limited,EQ
+HSBCGOLD,Commodity ETF,ETF
 HSCL,Himadri Speciality Chemical Limited,EQ
 HTEL,Hy-Tech Engineers Limited,EQ
 HTMEDIA,HT Media Limited,EQ
@@ -1227,6 +1381,7 @@ HUBTOWN,Hubtown Limited,EQ
 HUDCO,Housing & Urban Development Corporation Limited,EQ
 HUHTAMAKI,Huhtamaki India Limited,EQ
 HVAX,HVAX Technologies Limited,SM
+HYBRIDETF,Nifty200 Momentum 30 Plus 8-13 yr G-Sec 50:50 Total Return Index ETF,ETF
 HYBRIDFIN,Hybrid Financial Services Limited,EQ
 HYUNDAI,Hyundai Motor India Limited,EQ
 IBLFL,IBL Finance Limited,SM
@@ -1235,6 +1390,7 @@ ICDSLTD,ICDS Limited,EQ
 ICELCO,IC Electricals Company Limited,SM
 ICEMAKE,Ice Make Refrigeration Limited,EQ
 ICICIAMC,ICICI Prudential Asset Management Company Limited,EQ
+ICICIB22,S&P BSE BHARAT 22 index ETF,ETF
 ICICIBANK,ICICI Bank Limited,EQ
 ICICIGI,ICICI Lombard General Insurance Company Limited,EQ
 ICICILIFE,ICICI Life Insurance Limited,EQ
@@ -1246,6 +1402,7 @@ IDEAFORGE,Ideaforge Technology Limited,EQ
 IDEALTECHO,Ideal Technoplast Industries Limited,SM
 IDENTICAL,Identical Brains Studios Limited,SM
 IDFCFIRSTB,IDFC First Bank Limited,EQ
+IDFNIFTYET,Nifty 50 ETF,ETF
 IEML,Indian Emulsifiers Limited,SM
 IEX,Indian Energy Exchange Limited,EQ
 IFBAGRO,IFB Agro Industries Limited,EQ
@@ -1271,6 +1428,7 @@ IMFA,Indian Metals & Ferro Alloys Limited,EQ
 IMPAL,India Motor Parts and Accessories Limited,EQ
 IMPEXFERRO,Impex Ferro Tech Limited,BZ
 INA,Insolation Energy Limited,EQ
+INCRDFIN,InCred Holdings Limited,EQ
 INCREDIBLE,INCREDIBLE INDUSTRIES LIMITED,EQ
 INDBANK,Indbank Merchant Banking Services Limited,EQ
 INDGN,Indegene Limited,EQ
@@ -1311,6 +1469,9 @@ INFLUX,Influx Healthtech Limited,SM
 INFOBEAN,InfoBeans Technologies Limited,EQ
 INFOLLION,Infollion Research Services Limited,ST
 INFOMEDIA,Infomedia Press Limited,EQ
+INFRA,Nifty India Infrastructure & Logistics ETF,ETF
+INFRABEES,Nifty Infra ETF,ETF
+INFRAIETF,ICICI Prudential Nifty Infrastructure ETF,ETF
 INFY,Infosys Limited,EQ
 INGERRAND,Ingersoll Rand (India) Limited,EQ
 INM,Interiors & More Limited,SM
@@ -1324,11 +1485,14 @@ INOXWIND,Inox Wind Limited,EQ
 INSECTICID,Insecticides (India) Limited,EQ
 INSPIRE,Inspire Films Limited,ST
 INSPIRISYS,Inspirisys Solutions Limited,EQ
+INSURADD,BSE Insurance Index ETF,ETF
+INSUREIETF,BSE Insurance Index ETF,ETF
 INTEGRIS,Integris Medtech Limited,EQ
 INTEGRITY,Integrity Infrabuild Developers Limited,SM
 INTELLECT,Intellect Design Arena Limited,EQ
 INTENTECH,Intense Technologies Limited,EQ
 INTERARCH,Interarch Building Solutions Limited,EQ
+INTERNET,Equity Index ETF,ETF
 INTLCONV,International Conveyors Limited,EQ
 INVENTURE,Inventure Growth & Securities Limited,EQ
 INVICTA,Invicta Diagnostic Limited,SM
@@ -1355,16 +1519,29 @@ ISGEC,Isgec Heavy Engineering Limited,EQ
 ISHAN,Ishan International Limited,SM
 ISHANCH,Ishan Dyes and Chemicals Limited,EQ
 ISTLTD,I S T Limited,EQ
+IT,NIFTY IT Index ETF,ETF
+ITADD,DSP Nifty IT ETF,ETF
 ITALIANE,Italian Edibles Limited,SM
+ITAXIS,NIFTY IT Index ETF,ETF
+ITBEES,Nifty IT TRI ETF,ETF
+ITBETA,UTI Nifty IT ETF,ETF
 ITC,ITC Limited,EQ
 ITCHOTELS,ITC Hotels Limited,EQ
 ITDC,India Tourism Development Corporation Limited,EQ
+ITETF,Mirae Asset Nifty IT ETF,ETF
 ITI,ITI Limited,EQ
+ITIETF,Nifty IT Index ETF,ETF
 ITL,ITL Industries Limited,EQ
 ITTL,Innovative Tyres & Tubes Limited,ST
 IVALUE,Ivalue Infosolutions Limited,EQ
 IVC,IL&FS Investment Managers Limited,EQ
 IVP,IVP Limited,EQ
+IVZBANKNF,Nifty Bank TRI ETF,ETF
+IVZBSEBK10,BSE TOP 10 BANKS ETF,ETF
+IVZINGOLD,Gold ETF,ETF
+IVZINNIFTY,Nifty 50 ETF,ETF
+IVZSENSEX,BSE Sensex TRI ETF,ETF
+IVZSILVER,SILVER ETF,ETF
 IWARE,Iware Supplychain Services Limited,SM
 IWP,The Indian Wood Products Company Limited,EQ
 IXIGO,Le Travenues Technology Limited,EQ
@@ -1441,6 +1618,7 @@ JUBLCPL,Jubilant Agri and Consumer Products Limited,EQ
 JUBLFOOD,Jubilant Foodworks Limited,EQ
 JUBLINGREA,Jubilant Ingrevia Limited,EQ
 JUBLPHARMA,Jubilant Pharmova Limited,EQ
+JUNIORBEES,Nippon India ETF Nifty Next 50 Junior BeES,ETF
 JUNIPER,Juniper Hotels Limited,EQ
 JUSTDIAL,Just Dial Limited,EQ
 JWL,Jupiter Wagons Limited,EQ
@@ -1598,6 +1776,7 @@ LANCORHOL,Lancor Holdings Limited,EQ
 LANDMARK,Landmark Cars Limited,EQ
 LANDSMILL,Landsmill Green Limited,BE
 LAOPALA,La Opala RG Limited,EQ
+LARGEMID50,BSE LargeMid (60:40) Stable Dividend 50 TRI (Total Return Index) ETF,ETF
 LASERPOWER,Laser Power & Infra Limited,EQ
 LATENTVIEW,Latent View Analytics Limited,EQ
 LATTEYS,Latteys Industries Limited,EQ
@@ -1622,10 +1801,29 @@ LIBAS,Libas Consumer Products Limited,EQ
 LIBERTSHOE,Liberty Shoes Limited,EQ
 LICHSGFIN,LIC Housing Finance Limited,EQ
 LICI,Life Insurance Corporation Of India,EQ
+LICMFGOLD,Gold ETF,ETF
+LICNETFGSC,Nifty 8-13 Yr Gsec ETF,ETF
+LICNETFN50,Nifty 50 ETF,ETF
+LICNETFSEN,SENSEX ETF,ETF
+LICNFNHGP,Nifty 100 ETF,ETF
+LICNMID100,LIC MF Nifty Midcap 100 ETF,ETF
 LIKHITHA,Likhitha Infrastructure Limited,EQ
 LINC,Linc Limited,EQ
 LINCOLN,Lincoln Pharmaceuticals Limited,EQ
 LINDEINDIA,Linde India Limited,EQ
+LIQGRWBEES,Liquid ETF,ETF
+LIQUID,Mirae Asset Nifty 1D Rate Liquid ETF,ETF
+LIQUID1,Kotak Nifty 1D Rate Liquid ETF,ETF
+LIQUIDADD,DSP S&P BSE Liquid Rate ETF,ETF
+LIQUIDBEES,Government Securities ETF,ETF
+LIQUIDBETA,Nifty 1D Rate Index ETF,ETF
+LIQUIDBETF,Bajaj Finserv Nifty 1D Rate Liquid ETF - Growth,ETF
+LIQUIDCASE,Zerodha Nifty 1D Rate Liquid ETF,ETF
+LIQUIDETF,Nifty1D rate index ETF,ETF
+LIQUIDIETF,S&P BSE Liquid Rate Index ETF,ETF
+LIQUIDPLUS,Nifty 1D Rate Index ETF,ETF
+LIQUIDSBI,SBI NIFTY 1D Rate ETF,ETF
+LIQUIDSHRI,SHRIRAM NIFTY 1D RATE LIQUID ETF,ETF
 LKPSEC,LKP Securities Limited,EQ
 LLOYDS,Lloyds Luxuries Limited,SM
 LLOYDSENGG,LLOYDS ENGINEERING WORKS LIMITED,EQ
@@ -1640,12 +1838,17 @@ LOTUSCHO,Lotus Chocolate Company Limited,EQ
 LOTUSDEV,Sri Lotus Developers and Realty Limited,EQ
 LOTUSEYE,Lotus Eye Hospital and Institute Limited,EQ
 LOVABLE,Lovable Lingerie Limited,EQ
+LOWVOL,Mirae Asset Nifty 100 Low Volatility 30 ETF,ETF
+LOWVOL1,Kotak Nifty 100 Low Vol 30 ETF,ETF
+LOWVOLIETF,Nifty 100 Low Volatility 30 Index ETF,ETF
 LOYALTEX,Loyal Textile Mills Limited,EQ
 LPDC,Landmark Property Development Company Limited,EQ
 LRRPL,Lead Reclaim And Rubber Products Limited,SM
 LT,Larsen & Toubro Limited,EQ
 LTF,L&T Finance Limited,EQ
 LTFOODS,LT Foods Limited,EQ
+LTGILTBEES,NIFTY 8-13 yr G-Sec Index ETF,ETF
+LTGILTCASE,Nifty 8-13 Yr G-Sec Index ETF,ETF
 LTM,LTM Limited,EQ
 LTTS,L&T Technology Services Limited,EQ
 LUMAXIND,Lumax Industries Limited,EQ
@@ -1667,6 +1870,7 @@ MADHUCON,Madhucon Projects Limited,EQ
 MADHURKNIT,Madhur Knit Crafts Limited,ST
 MADHUSUDAN,Madhusudan Masala Limited,SM
 MADRASFERT,Madras Fertilizers Limited,EQ
+MAFANG,NYSE FANG+ Total Return Index ETF,ETF
 MAFATIND,Mafatlal Industries Limited,EQ
 MAGADSUGAR,Magadh Sugar & Energy Limited,EQ
 MAGNUM,Magnum Ventures Limited,EQ
@@ -1678,12 +1882,14 @@ MAHASTEEL,Mahamaya Steel Industries Limited,BE
 MAHEPC,Mahindra EPC Irrigation Limited,EQ
 MAHESHWARI,Maheshwari Logistics Limited,EQ
 MAHICKRA,Mahickra Chemicals Limited,SM
+MAHKTECH,Hang Seng TECH Total Return Index ETF,ETF
 MAHLIFE,Mahindra Lifespace Developers Limited,EQ
 MAHLOG,Mahindra Logistics Limited,EQ
 MAHSEAMLES,Maharashtra Seamless Limited,EQ
 MAITHANALL,Maithan Alloys Limited,EQ
 MAITREYA,Maitreya Medicare Limited,ST
 MAJESAUT,Majestic Auto Limited,EQ
+MAKEINDIA,Nifty India Manufacturing Total Return Index ETF,ETF
 MAKERSL,Makers Laboratories Limited,BE
 MAKS,Maks Energy Solutions India Limited,SM
 MAL,Mangalam Alloys Limited,ST
@@ -1711,6 +1917,7 @@ MANKIND,Mankind Pharma Limited,EQ
 MANOMAY,Manomay Tex India Limited,EQ
 MANORAMA,Manorama Industries Limited,EQ
 MANORG,Mangalam Organics Limited,EQ
+MANUFGBEES,Nifty India Manufacturing TRI ETF,ETF
 MANUGRAPH,Manugraph India Limited,BE
 MANYAVAR,Vedant Fashions Limited,EQ
 MAPMYINDIA,C.E. Info Systems Limited,EQ
@@ -1729,6 +1936,7 @@ MARUTI,Maruti Suzuki India Limited,EQ
 MASFIN,MAS Financial Services Limited,EQ
 MASKINVEST,Mask Investments Limited,EQ
 MASON,Mason Infratech Limited,SM
+MASPTOP50,S&P 500 Top 50 Total Return Index ETF,ETF
 MASTEK,Mastek Limited,EQ
 MASTER,Master Components Limited,SM
 MASTERTR,Master Trust Limited,EQ
@@ -1776,7 +1984,9 @@ MENONBE,Menon Bearings Limited,EQ
 MEP,MEP Infrastructure Developers Limited,BZ
 MERCANTILE,Mercantile Ventures Limited,EQ
 MERCURYEV,Mercury Ev-Tech Limited,EQ
+METAL,Nifty Metal Total Return Index ETF,ETF
 METALIC,Metalic Technoforge Limited,SM
+METALIETF,Nifty Metal Index ETF,ETF
 METROBRAND,Metro Brands Limited,EQ
 METROGLOBL,Metroglobal Limited,EQ
 METROPOLIS,Metropolis Healthcare Limited,EQ
@@ -1790,7 +2000,19 @@ MHLXMIRU,Mahalaxmi Rubtech Limited,EQ
 MHRIL,Mahindra Holidays & Resorts India Limited,EQ
 MICEL,MIC Electronics Limited,EQ
 MICROPRO,Micropro Software Solutions Limited,SM
+MID150,Nifty Midcap 150 Index ETF,ETF
+MID150BEES,Nifty Midcap 150 TRI ETF,ETF
+MID150CASE,Zerodha Nifty Midcap 150 ETF,ETF
+MIDBANKADD,BSE MidSmall Private Banks Index ETF,ETF
+MIDCAP,Nifty Midcap 50 Index ETF,ETF
+MIDCAPADD,Nifty Midcap 150 Index ETF,ETF
+MIDCAPBETA,UTI Nifty Midcap 150 Exchange Traded Fund (ETF),ETF
+MIDCAPETF,Mirae Asset Mutual Fund - Mirae Asset Nifty Midcap 150 ETF,ETF
+MIDCAPIETF,Nifty Midcap 150 ETF,ETF
 MIDHANI,Mishra Dhatu Nigam Limited,EQ
+MIDQ50ADD,Nifty Midcap 150 Quality 50 Index ETF,ETF
+MIDSELIETF,S&P BSE Midcap Select Index ETF,ETF
+MIDSMALL,Mirae Asset Nifty MidSmallcap400 Momentum Quality 100 ETF,ETF
 MIDWESTLTD,Midwest Limited,BE
 MIEL,Manglam Infra & Engineering Limited,SM
 MIIL,Meghna Infracon Infrastructure Limited,EQ
@@ -1813,38 +2035,82 @@ MMFL,MM Forgings Limited,EQ
 MMP,MMP Industries Limited,EQ
 MMTC,MMTC Limited,EQ
 MMWL,Media Matrix Worldwide Limited,BE
+MNC,Kotak Nifty MNC ETF,ETF
+MO10YGSEC,Nifty 10 yr Benchmark G-Sec ETF,ETF
+MOALPHA50,Nifty Alpha 50 Total Return Index ETF,ETF
+MOBANK10,BSE Top 10 Banks Total Return Index ETF,ETF
 MOBIKWIK,One Mobikwik Systems Limited,EQ
 MOBILISE,Mobilise App Lab Limited,SM
+MOCAPITAL,Nifty Capital Market Total Return Index ETF,ETF
+MODEFENCE,Nifty India Defence Total Return Index ETF,ETF
 MODINATUR,Modi Naturals Limited,EQ
 MODIRUBBER,Modi Rubber Limited,EQ
 MODIS,Modis Navnirman Limited,EQ
 MODISONLTD,MODISON LIMITED,EQ
 MODTHREAD,Modern Threads (India) Limited,EQ
+MOENERGY,Nifty Energy Index ETF,ETF
+MOGOLD,Domestic Price of Physical Gold ETF,ETF
+MOGROWTH,Nifty500 Growth 50 ETF,ETF
+MOGSEC,Nifty 5 yr Benchmark G-Sec Index ETF,ETF
+MOHEALTH,Motilal Oswal S&P BSE Healthcare ETF,ETF
 MOHITE,Mohite Industries Limited,EQ
 MOHITIND,Mohit Industries Limited,EQ
 MOIL,MOIL Limited,EQ
+MOINFRA,BSE India Infrastructure Total Return Index ETF,ETF
+MOIPO,BSE Select IPO Total Return Index ETF,ETF
 MOKSH,Moksh Ornaments Limited,EQ
 MOL,Meghmani Organics Limited,EQ
 MOLBIO,Molbio Diagnostics Limited,EQ
 MOLDTECH,Mold-Tek Technologies Limited,EQ
 MOLDTKPAC,Mold-Tek Packaging Limited,EQ
+MOLOWVOL,Nifty Midcap 100 TRI ETF,ETF
+MOM30IETF,ICICI Prudential Nifty 200 Momentum 30 ETF,ETF
+MOMENTUM,Aditya Birla Sun Life Nifty 200 Momentum 30 ETF,ETF
+MOMENTUM30,Nifty 200 Momentum 30 Index ETF,ETF
+MOMENTUM50,Nifty 500 Momentum 50 Total Return Index ETF,ETF
+MOMETAL,Nifty Metal Index ETF,ETF
+MOMGF,Nifty India Manufacturing Total Return Index ETF,ETF
+MOMID100,Nifty Midcap 100 ETF,ETF
+MOMIDMTM,Nifty Midcap 150 Momentum 50 Total Return Index ETF,ETF
+MOMMIDCAP,BSE Midcap 150 Momentum 30 TRI ETF,ETF
+MOMNC,Nifty MNC ETF Total Return Index,ETF
+MOMOMENTUM,Nifty 200 Momentum 30 Total Return Index ETF,ETF
 MOMSBELIEF,Rays of Belief Limited,EQ
+MON100,Nasdaq100 ETF,ETF
+MON50EQUAL,Nifty 50 Equal Weight Total Return Index ETF,ETF
 MONARCH,Monarch Networth Capital Limited,EQ
+MONEXT50,Nifty Next 50 Total Return Index ETF,ETF
 MONEYBOXX,Moneyboxx Finance Limited,EQ
 MONEYVIEW,Moneyview Limited,EQ
+MONIFTY,Nifty 50 ETF,ETF
+MONIFTY100,Nifty 100 Total Return Index ETF,ETF
+MONIFTY500,Motilal Oswal Nifty 500 ETF,ETF
 MONOLITH,Monolithisch India Limited,SM
 MONOMARK,Monomark Engineering (India) Limited,BE
 MONOPHARMA,Mono Pharmacare Limited,SM
+MONQ50,Nasdaq Q-50 Total Return Index ETF,ETF
 MONTECARLO,Monte Carlo Fashions Limited,EQ
 MONTEIL,MONTEIL LIMITED,BE
+MOOILGAS,Nifty Oil & Gas ETF Total Return Index,ETF
+MOPSE,Nifty PSE Total Return Index ETF,ETF
+MOPSUBANK,NIFTY PSU BANK ETF,ETF
+MOPVTBANK,NIFTY PRIVATE BANK ETF,ETF
+MOQUALITY,Motilal Oswal S&P BSE Quality ETF,ETF
 MORARJEE,Morarjee Textiles Limited,BZ
+MOREALTY,Motilal Oswal Nifty Realty ETF,ETF
+MOREIT,Nifty REITs & Realty ETF,ETF
 MOREPENLAB,Morepen Laboratories Limited,BE
 MOS,Mos Utility Limited,SM
 MOSCHIP,Moschip Technologies Limited,EQ
+MOSERVICE,Nifty Services Sector Total Return Index ETF,ETF
+MOSILVER,Domestic Price of Physical Silver ETF,ETF
+MOSMALL250,Motilal Oswal Nifty Smallcap 250 ETF,ETF
 MOTHERSON,Samvardhana Motherson International Limited,EQ
 MOTILALOFS,Motilal Oswal Financial Services Limited,EQ
 MOTISONS,Motisons Jewellers Limited,EQ
 MOTOGENFIN,The Motor & General Finance Limited,EQ
+MOTOUR,Nifty India Tourism Total Return Index ETF,ETF
+MOVALUE,Motilal Oswal S&P BSE Enhanced Value ETF,ETF
 MOXSH,Moxsh Overseas Educon Limited,ST
 MPDL,MPDL Limited,EQ
 MPEL,Manas Polymers and Energies Limited,SM
@@ -1856,6 +2122,9 @@ MRF,MRF Limited,EQ
 MRIL,Mahendra Realtors & Infrastructure Limited,SM
 MROTEK,MRO-TEK Networks Limited,EQ
 MRPL,Mangalore Refinery and Petrochemicals Limited,EQ
+MSCI360,MSCI India Index ETF,ETF
+MSCIADD,MSCI India Index ETF,ETF
+MSCIINDIA,MSCI India Index ETF,ETF
 MSL,Mangalam Seeds Limited,EQ
 MSPL,MSP Steel & Power Limited,EQ
 MSTCLTD,Mstc Limited,EQ
@@ -1869,6 +2138,7 @@ MUKANDLTD,Mukand Limited,EQ
 MUKESHB,Mukesh Babu Financial Services Limited,EQ
 MUKKA,Mukka Proteins Limited,BE
 MUKTAARTS,Mukta Arts Limited,EQ
+MULTICAP,Nifty500 Multicap 50:25:25 Index ETF,ETF
 MUNISH,Munish Forge Limited,SM
 MUNJALAU,Munjal Auto Industries Limited,EQ
 MUNJALSHOW,Munjal Showa Limited,EQ
@@ -1927,12 +2197,19 @@ NEPHROPLUS,Nephrocare Health Services Limited,EQ
 NEPTUNE,Neptune Petrochemicals Limited,SM
 NESCO,Nesco Limited,EQ
 NESTLEIND,Nestle India Limited,EQ
+NETF,Tata Nifty 50 Exchange Traded Fund,ETF
 NETWEB,Netweb Technologies India Limited,EQ
 NETWORK18,Network18 Media & Investments Limited,EQ
 NEUEON,Neueon Corporation Limited,BE
 NEULANDLAB,Neuland Laboratories Limited,EQ
 NEWGEN,Newgen Software Technologies Limited,EQ
 NEWJAISA,Newjaisa Technologies Limited,SM
+NEXT30ADD,BSE SENSEX Next 30 Index ETF,ETF
+NEXT50,Nifty Next 50 ETF,ETF
+NEXT50ADD,Nifty Next 50 TRI ETF,ETF
+NEXT50BETA,Nifty Next 50 ETF,ETF
+NEXT50ETF,Nifty Next 50 Index ETF,ETF
+NEXT50IETF,Nifty Next 50 ETF,ETF
 NEXTMEDIA,Next Mediaworks Limited,EQ
 NFL,National Fertilizers Limited,EQ
 NFPSAMPOOR,NFP Sampoorna Foods Limited,SM
@@ -1945,6 +2222,21 @@ NIBE,NIBE Limited,EQ
 NIBL,NRB Industrial Bearings Limited,EQ
 NICCOPAR,Nicco Parks & Resorts Limited,EQ
 NIDAN,Nidan Laboratories and Healthcare Limited,SM
+NIF100BEES,Nifty 100 TRI ETF,ETF
+NIF100IETF,Nifty 100 ETF,ETF
+NIF500BETA,Nifty 500 ETF,ETF
+NIFTY1,Nifty 50 ETF,ETF
+NIFTY100EW,Nifty 100 Equal Weight Index ETF,ETF
+NIFTYADD,Nifty 50 Index ETF,ETF
+NIFTYAXIS,Nifty 50 ETF,ETF
+NIFTYBEES,Nifty 50 ETF,ETF
+NIFTYBETA,Nifty 50 ETF,ETF
+NIFTYBETF,Bajaj Finserv Nifty 50 ETF,ETF
+NIFTYCASE,Nifty Index 50 Index ETF,ETF
+NIFTYETF,Nifty 50 ETF,ETF
+NIFTYIETF,Nifty 50 ETF,ETF
+NIFTYJBLK,INDEX ETF,ETF
+NIFTYQLITY,Aditya Birla Sun Life Nifty 200 Quality 30 ETF,ETF
 NIITLTD,NIIT Limited,EQ
 NIITMTS,NIIT Learning Systems Limited,EQ
 NIKITA,NIKITA GREENTECH RECYCLING LIMITED,SM
@@ -1974,6 +2266,7 @@ NOIDATOLL,Noida Toll Bridge Company Limited,EQ
 NORBTEAEXP,Norben Tea & Exports Limited,EQ
 NORTHARC,Northern Arc Capital Limited,EQ
 NOVAAGRI,Nova Agritech Limited,EQ
+NPBET,Nifty Private Bank Index ETF,ETF
 NPST,Network People Services Technologies Limited,EQ
 NRAIL,N R Agarwal Industries Limited,EQ
 NRBBEARING,NRB Bearing Limited,EQ
@@ -1988,6 +2281,10 @@ NUCLEUS,Nucleus Software Exports Limited,EQ
 NURECA,Nureca Limited,BE
 NUVAMA,Nuvama Wealth Management Limited,EQ
 NUVOCO,Nuvoco Vistas Corporation Limited,EQ
+NV20,Nifty50 Value 20 ETF,ETF
+NV20BEES,Nifty50 Value20 TRI ETF,ETF
+NV20IETF,Nifty50 Value 20 ETF,ETF
+NXT100CASE,Nifty Next 100 ETF,ETF
 NYKAA,FSN E-Commerce Ventures Limited,EQ
 OAL,Oriental Aromatics Limited,EQ
 OBCL,OBCL Limited,EQ
@@ -1999,6 +2296,7 @@ ODYCORP,Odyssey Corporation Limited,EQ
 OFSS,Oracle Financial Services Software Limited,EQ
 OIL,Oil India Limited,EQ
 OILCOUNTUB,Oil Country Tubular Limited,EQ
+OILIETF,Nifty Oil & Gas Index ETF,ETF
 OLAELEC,Ola Electric Mobility Limited,EQ
 OLECTRA,Olectra Greentech Limited,EQ
 OLIL,Oneclick Logistics India Limited,BE
@@ -2119,6 +2417,8 @@ PGHH,Procter & Gamble Hygiene and Health Care Limited,EQ
 PGHL,Procter & Gamble Health Limited,EQ
 PGIL,Pearl Global Industries Limited,EQ
 PHANTOMFX,Phantom Digital Effects Limited,ST
+PHARMABEES,Nifty Pharma TRI ETF,ETF
+PHARMAIETF,Nifty Pharma ETF,ETF
 PHOENIXLTD,The Phoenix Mills Limited,EQ
 PHOENXINTL,Phoenix International Limited,EQ
 PHOGLOBAL,Phoenix Overseas Limited,SM
@@ -2163,6 +2463,7 @@ POONAWALLA,Poonawalla Fincorp Limited,EQ
 POSITRON,Positron Energy Limited,ST
 POWERGRID,Power Grid Corporation of India Limited,EQ
 POWERICA,Powerica Limited,EQ
+POWERIETF,BSE Power Index ETF,ETF
 POWERINDIA,Hitachi Energy India Limited,EQ
 POWERMECH,Power Mech Projects Limited,EQ
 PPAP,PPAP Automotive Limited,EQ
@@ -2223,6 +2524,10 @@ PSB,Punjab & Sind Bank,EQ
 PSFL,Paramount Speciality Forgings Limited,SM
 PSPPROJECT,PSP Projects Limited,EQ
 PSRAJ,P S Raj Steels Limited,SM
+PSUBANK,Nifty PSU Bank ETF,ETF
+PSUBANKADD,DSP Nifty PSU Bank ETF,ETF
+PSUBNKBEES,Nifty PSU Bank ETF,ETF
+PSUBNKIETF,ICICI Prudential Nifty PSU Bank ETF,ETF
 PTC,PTC India Limited,EQ
 PTCIL,PTC Industries Limited,EQ
 PTL,PTL Enterprises Limited,EQ
@@ -2235,15 +2540,23 @@ PUSHPA,Pushpa Jewellers Limited,SM
 PVP,PVP Ventures Limited,EQ
 PVRINOX,PVR INOX Limited,EQ
 PVSL,Popular Vehicles and Services Limited,EQ
+PVTBANIETF,Nifty Private Bank Index ETF,ETF
+PVTBANK,Nifty Private Bank ETF,ETF
+PVTBANKADD,DSP Nifty Private Bank ETF,ETF
+PVTBKGROWW,Nifty Private Bank Index - TRI ETF,ETF
 PWL,Physicswallah Limited,EQ
 PYRAMID,Pyramid Technoplast Limited,EQ
 QFIL,Quality Foils (India) Limited,SM
+QGOLDHALF,Gold ETF,ETF
 QLINE,Q-Line Biotech Limited,SM
 QMSMEDI,QMS Medical Allied Services Limited,EQ
+QNIFTY,Nifty 50 ETF,ETF
 QPOWER,Quality Power Electrical Equipments Limited,EQ
 QUADFUTURE,Quadrant Future Tek Limited,EQ
 QUADPRO,Quadpro Ites Limited,ST
+QUAL30IETF,ICICI Prudential Nifty 200 Quality 30 ETF,ETF
 QUALIANCE,Qualiance International Limited,SM
+QUALITY30,Nifty200 Quality 30 Index ETF,ETF
 QUESS,Quess Corp Limited,EQ
 QUESTLAB,Quest Laboratories Limited,SM
 QUICKHEAL,Quick Heal Technologies Limited,EQ
@@ -2475,10 +2788,28 @@ SBC,SBC Exports Limited,EQ
 SBCL,Shivalik Bimetal Controls Limited,EQ
 SBFC,SBFC Finance Limited,EQ
 SBGLP,Suratwwala Business Group Limited,EQ
+SBI10YGILT,Nifty 10 yr Benchmark G-Sec Index ETF,ETF
+SBIBANKNIF,Nifty Bank ETF,ETF
 SBICARD,SBI Cards and Payment Services Limited,EQ
+SBICONS,Nifty India Consumption Index ETF,ETF
+SBIDEFETF,BSE India Defence ETF,ETF
+SBIEQLWT50,Nifty50 Equal Weight ETF,ETF
 SBIFUNDS,SBI Funds Management Limited,EQ
+SBIGOLD,Gold ETF,ETF
+SBIIT,Nifty IT Index ETF,ETF
 SBILIFE,SBI Life Insurance Company Limited,EQ
+SBILIQETF,Nifty 1D Rate Index ETF,ETF
+SBIMID150,Nifty Midcap 150 Index ETF,ETF
+SBIMIDMOM,Nifty Midcap 150 Momentum 50 Index ETF,ETF
 SBIN,State Bank of India,EQ
+SBINEXT50,Nifty Next 50 ETF,ETF
+SBINIFTY50,Nifty 50 ETF,ETF
+SBIPSUBNK,BSE PSU Bank Index TRI ETF,ETF
+SBIPVTBNK,Nifty Private Bank Index ETF,ETF
+SBIQUALITY,Nifty 200 Quality 30 Index ETF,ETF
+SBISILVER,SBI SILVER ETF,ETF
+SBISMLETF,Nifty Smallcap 250 Index ETF,ETF
+SBIVALETF,Nifty200 Value 30 Index ETF,ETF
 SBTAPES,Shree Balajee Tapes and Packaging Limited,ST
 SCANSTL,Scan Steels Limited,EQ
 SCHAEFFLER,Schaeffler India Limited,EQ
@@ -2492,6 +2823,7 @@ SCPL,Sheetal Cool Products Limited,EQ
 SDBL,Som Distilleries & Breweries Limited,EQ
 SDREAMS,S D Retail Limited,SM
 SEAMECLTD,Seamec Limited,EQ
+SECLEDBETA,BSE India Sector Leaders ETF,ETF
 SECMARK,SecMark Consultancy Limited,EQ
 SECURKLOUD,SECUREKLOUD TECHNOLOGIES LIMITED,EQ
 SEDEMAC,SEDEMAC Mechatronics Limited,EQ
@@ -2499,10 +2831,16 @@ SEIL,Shanti Educational Initiatives Limited,EQ
 SEJALLTD,Sejal Glass Limited,EQ
 SEKURITIND,Saint Gobain Sekurit India Limited,EQ
 SEL,Sungarner Energies Limited,SM
+SELECTIPO,BSE Select IPO Index ETF,ETF
 SELLOWRAP,Sellowrap Industries Limited,SM
 SEMAC,Semac Construction Limited,EQ
 SENCO,Senco Gold Limited,EQ
 SENORES,Senores Pharmaceuticals Limited,EQ
+SENSEXADD,DSP S&P BSE Sensex ETF,ETF
+SENSEXAXIS,AXIS S&P BSE SENSEX ETF,ETF
+SENSEXBETA,SENSEX ETF,ETF
+SENSEXETF,Mirae Asset S&P BSE Sensex ETF,ETF
+SENSEXIETF,SENSEX ETF,ETF
 SEPC,SEPC Limited,EQ
 SERVICE,Service Care Limited,SM
 SERVOTECH,Servotech Renewable Power System Limited,EQ
@@ -2541,6 +2879,7 @@ SHARDACROP,Sharda Cropchem Limited,EQ
 SHARDAMOTR,Sharda Motor Industries Limited,EQ
 SHARDUL,Shardul Securities Limited,EQ
 SHAREINDIA,Share India Securities Limited,EQ
+SHARIABEES,Shariah ETF,ETF
 SHBAJRG,Shri Bajrang Alliance Limited,EQ
 SHEEL,Sheel Biotech Limited,SM
 SHEETAL,Sheetal Universal Limited,SM
@@ -2576,7 +2915,7 @@ SHREEKARNI,Shree Karni Fabcom Limited,ST
 SHREEOSFM,Shree OSFM E-Mobility Limited,SM
 SHREEPUSHK,Shree Pushkar Chemicals & Fertilisers Limited,EQ
 SHREERAMA,Shree Rama Multi-Tech Limited,BE
-SHREESIDHI,Shree Siddhivinayak Greentech Industries Limited,ST
+SHREESIDHI,Shree Siddhivinayak Greentech Industries Limited,SM
 SHRENIK,Shrenik Limited,BZ
 SHREYANIND,Shreyans Industries Limited,EQ
 SHRIAHIMSA,Shri Ahimsa Naturals Limited,SM
@@ -2615,6 +2954,18 @@ SILGO,Silgo Retail Limited,EQ
 SILINV,SIL Investments Limited,EQ
 SILKFLEX,Silkflex Polymers (India) Limited,ST
 SILKY,Silky Overseas Limited,SM
+SILVER,Physical price of Silver ETF,ETF
+SILVER001,Commodity - Silver ETF,ETF
+SILVER1,Kotak Silver ETF,ETF
+SILVER360,Commodity-Silver ETF,ETF
+SILVERADD,DSP Silver ETF,ETF
+SILVERAG,Mirae Asset Silver ETF,ETF
+SILVERAXIS,Axis Silver ETF,ETF
+SILVERBEES,Domestic price of Silver- based on LBMA Silver daily spot fixing price ETF,ETF
+SILVERBETA,UTI Silver Exchange Traded Fund (UTI Silver ETF),ETF
+SILVERBND,Commodity - Silver ETF,ETF
+SILVERCASE,Commodity-Silver ETF,ETF
+SILVERIETF,Domestic Price of Silver ETF,ETF
 SILVERTUC,Silver Touch Technologies Limited,EQ
 SIMBHALS,Simbhaoli Sugars Limited,BZ
 SIMCA,Simca Advertising Limited,ST
@@ -2642,10 +2993,16 @@ SKYGOLD,SKY GOLD AND DIAMONDS LIMITED,EQ
 SKYTECH,Skytech Infinite Platform Limited,SM
 SKYWAYS,Skyways Air Services Limited,EQ
 SLONE,Slone Infosystems Limited,SM
+SMALL250,Nifty Smallcap 250 ETF,ETF
+SMALLADD,Nifty Smallcap 250 Index ETF,ETF
+SMALLCAP,Mirae Asset Nifty Smallcap 250 Momentum Quality 100 ETF,ETF
+SMALLGROWW,Nifty Smallcap 250 Momentum Quality 100 Index TRI ETF,ETF
+SMALLIETF,Nifty Smallcap 250 Index ETF,ETF
 SMARTEN,Smarten Power Systems Limited,ST
 SMARTLINK,Smartlink Holdings Limited,EQ
 SMARTWORKS,Smartworks Coworking Spaces Limited,EQ
 SMCGLOBAL,SMC Global Securities Limited,EQ
+SML100CASE,Nifty Smallcap 100 Index ETF,ETF
 SMLMAH,SML Mahindra Limited,EQ
 SMLT,Sarthak Metals Limited,BE
 SMSPHARMA,SMS Pharmaceuticals Limited,EQ
@@ -2653,6 +3010,8 @@ SMT,Sahajanand Medical Technologies Limited,EQ
 SMVD,SMVD Poly Pack Limited,SM
 SNEHAA,Snehaa Organics Limited,SM
 SNOWMAN,Snowman Logistics Limited,EQ
+SNXT30BEES,BSE Sensex Next 30 Index ETF,ETF
+SNXT50BETA,BSE Sensex Next 50 ETF,ETF
 SOBHA,Sobha Limited,EQ
 SOCL,Sundrex Oil Company Limited,SM
 SOFTTECH,Softtech Engineers Limited,EQ
@@ -2839,10 +3198,12 @@ TATACHEM,Tata Chemicals Limited,EQ
 TATACOMM,Tata Communications Limited,EQ
 TATACONSUM,TATA CONSUMER PRODUCTS LIMITED,EQ
 TATAELXSI,Tata Elxsi Limited,EQ
+TATAGOLD,Tata Gold Exchange Traded Fund,ETF
 TATAINVEST,Tata Investment Corporation Limited,EQ
 TATAPOWER,Tata Power Company Limited,EQ
 TATASTEEL,Tata Steel Limited,EQ
 TATATECH,Tata Technologies Limited,EQ
+TATSILV,Tata Silver Exchange Traded Fund,ETF
 TATVA,Tatva Chintan Pharma Chem Limited,EQ
 TAURIAN,Taurian MPS Limited,ST
 TBI,TBI Corn Limited,SM
@@ -2859,6 +3220,7 @@ TDPOWERSYS,TD Power Systems Limited,EQ
 TEAMGTY,Team India Guaranty Limited,EQ
 TEAMLEASE,Teamlease Services Limited,EQ
 TEAMTECH,Teamtech Formwork Solutions Limited,SM
+TECH,Nifty IT TRI Index ETF,ETF
 TECHD,TechD Cybersecurity Limited,SM
 TECHERA,TechEra Engineering (India) Limited,SM
 TECHLABS,Trident Techlabs Limited,SM
@@ -2921,12 +3283,17 @@ TMB,Tamilnad Mercantile Bank Limited,EQ
 TMCINDIA,TMC Transformers (India) Limited,EQ
 TMCV,Tata Motors Limited,EQ
 TMPV,Tata Motors Passenger Vehicles Limited,EQ
+TNIDETF,Nifty India Digital Index ETF,ETF
 TNPETRO,Tamilnadu PetroProducts Limited,EQ
 TNPL,Tamil Nadu Newsprint & Papers Limited,EQ
 TNTELE,Tamilnadu Telecommunication Limited,BE
 TOKYOPLAST,Tokyo Plast International Limited,BE
 TOLINS,Tolins Tyres Limited,EQ
 TONBO,Tonbo Imaging India Limited,EQ
+TOP100CASE,Zerodha Nifty 100 ETF,ETF
+TOP10ADD,Nifty Top 10 Equal Weight Index ETF,ETF
+TOP15IETF,Nifty Top 15 Equal Weight Index ETF,ETF
+TOP20,Nifty Top 20 Equal Weight ETF,ETF
 TORNTPHARM,Torrent Pharmaceuticals Limited,EQ
 TORNTPOWER,Torrent Power Limited,EQ
 TOTAL,Total Transport Systems Limited,EQ
@@ -2975,6 +3342,7 @@ TVSSCS,TVS Supply Chain Solutions Limited,EQ
 TVSSRICHAK,TVS Srichakra Limited,EQ
 TVTODAY,TV Today Network Limited,EQ
 TVVISION,TV Vision Limited,BE
+TWCGOLDETF,Commodity ETF,ETF
 UBL,United Breweries Limited,EQ
 UCAL,UCAL LIMITED,BE
 UCL,Ushanti Colour Chem Limited,ST
@@ -3003,6 +3371,7 @@ UNIINFO,Uniinfo Telecom Services Limited,EQ
 UNILEX,Unilex Colours and Chemicals Limited,SM
 UNIMECH,Unimech Aerospace and Manufacturing Limited,EQ
 UNIONBANK,Union Bank of India,EQ
+UNIONGOLD,Commodity Gold ETF,ETF
 UNIPARTS,Uniparts India Limited,EQ
 UNITDSPR,United Spirits Limited,EQ
 UNITECH,Unitech Limited,EQ
@@ -3036,9 +3405,12 @@ VADILENT,Vadilal Enterprises Limited,EQ
 VAIBHAVGBL,Vaibhav Global Limited,EQ
 VAISHALI,Vaishali Pharma Limited,EQ
 VAKRANGEE,Vakrangee Limited,EQ
+VAL30IETF,Nifty200 Value 30 Index ETF,ETF
 VALIANTLAB,Valiant Laboratories Limited,EQ
 VALIANTORG,Valiant Organics Limited,EQ
+VALUE,Nifty 500 Value 50 ETF,ETF
 VALUE360,Value 360 Communications Limited,ST
+VALUEAXIS,Nifty500 Value 50 TRI ETF,ETF
 VAML,Vedanta Aluminium Metal Limited,EQ
 VARDHACRLC,Vardhman Acrylics Limited,EQ
 VARDMNPOLY,Vardhman Polytex Limited,EQ
@@ -3049,7 +3421,7 @@ VASCONEQ,Vascon Engineers Limited,EQ
 VASUPRADA,Shri Vasuprada Plantations Limited,EQ
 VASWANI,Vaswani Industries Limited,EQ
 VBL,Varun Beverages Limited,EQ
-VCL,Vaxtex Cotfab Limited,EQ
+VCL,Vaxtex Cotfab Limited,BE
 VDEAL,Vdeal System Limited,SM
 VEDAVAAG,VEDAVAAG Systems Limited,EQ
 VEDL,Vedanta Limited,EQ
@@ -3067,6 +3439,7 @@ VENUSREM,Venus Remedies Limited,EQ
 VERA,Vera Synthetic Limited,SM
 VERANDA,Veranda Learning Solutions Limited,BE
 VERITAAS,Veritaas Advertising Limited,SM
+VERITASFIN,Veritas Finance Limited,EQ
 VERTEXPLUS,Vertexplus Technologies Limited,SM
 VERTOZ,Vertoz Limited,EQ
 VESUVIUS,Vesuvius India Limited,EQ

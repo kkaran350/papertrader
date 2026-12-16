@@ -19,6 +19,7 @@ NSE_SOURCES = [
     "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv",
     "https://nsearchives.nseindia.com/emerge/corporates/content/SME_EQUITY_L.csv",
 ]
+NSE_ETFS = "https://nsearchives.nseindia.com/content/equities/eq_etfseclist.csv"   # ETFs, index funds included
 US_SOURCES = {
     "nasdaq": "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
     "other": "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
@@ -42,12 +43,23 @@ def nse_rows(text):
         if r.get("SYMBOL") and r.get("NAME_OF_COMPANY"):
             yield r["SYMBOL"].upper(), " ".join(r["NAME_OF_COMPANY"].split()), r.get("SERIES", "").upper()
 
+def etf_rows(text):
+    """NIFTYBEES -> 'Nifty 50 ETF'. NSE's 'Underlying Asset' is either the index ('Nifty 50') or the fund's full name."""
+    for r in csv.DictReader(io.StringIO(text)):
+        r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
+        sym, und = r.get("symbol", "").upper(), " ".join(r.get("underlying asset", "").split())
+        if not sym or not und: continue
+        yield sym, und if re.search(r"\b(etf|bees|fund)\b", und, re.I) else f"{und} ETF"
+
 def nse():
     out = {}
     for url in NSE_SOURCES:
         got = list(nse_rows(fetch(url)))
         if not got: sys.exit(f"No rows in {url}; NSE may have changed the file format.")
         for sym, name, series in got: out.setdefault(sym, (name, series))
+    etfs = list(etf_rows(fetch(NSE_ETFS)))
+    if len(etfs) < 100: sys.exit(f"Only {len(etfs)} ETFs in {NSE_ETFS}; NSE may have changed the file format.")
+    for sym, name in etfs: out.setdefault(sym, (name, "ETF"))
     if len(out) < 1000: sys.exit(f"Only {len(out)} NSE symbols downloaded; not overwriting the list.")
     write(os.path.join(ROOT, "symbols_nse.csv"), ["symbol", "name", "series"], [[s, *out[s]] for s in sorted(out)])
 
