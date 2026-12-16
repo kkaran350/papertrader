@@ -14,15 +14,15 @@ def to_yahoo(sym: str) -> str:
     A bare symbol means NSE. Indices (^NSEI) and exchange rates (USDINR=X) pass through unchanged.
     Yahoo itself has no suffix for US stocks; yahoo_symbol() drops ours."""
     s = sym.strip().upper()
-    if s.startswith("^") or s.endswith(("=X", ".NS", ".BO", ".US")):
+    if s.startswith("^") or s.endswith(("=X", ".NS", ".BO", ".US", ".FO", ".OP")):
         return s
     if ":" in s:
         ex, t = s.split(":", 1)
         return f"{t}.{ {'BSE': 'BO', 'US': 'US'}.get(ex, 'NS') }"
     return f"{s}.NS"
 
-def yahoo_symbol(s: str) -> str: return s[:-3] if s.endswith(".US") else s
-def is_us(s: str) -> bool: return s.endswith(".US")
+def yahoo_symbol(s: str) -> str: return s[:-3] if s.endswith((".US", ".OP")) else s
+def is_us(s: str) -> bool: return s.endswith((".US", ".OP"))       # US stocks and US options are priced in dollars
 
 class Provider:
     def quotes(self, syms) -> dict:
@@ -191,7 +191,7 @@ class MockProvider(Provider):
         y = to_yahoo(sym)
         with self.lock:
             if y not in self.s:
-                base = 88.0 if y == FX else 20000 if y.startswith("^") else 100 + (sum(map(ord, y)) * 7 % 3000)
+                base = 88.0 if y == FX else 14.0 if y == "^INDIAVIX" else 20000 if y.startswith("^") else 100 + (sum(map(ord, y)) * 7 % 3000)
                 self.s[y] = {"p": base, "prev": base * random.uniform(0.98, 1.02)}
                 self.s[y].update(open=base, high=base, low=base)
             d = self.s[y]; d["p"] = max(1, d["p"] * (1 + random.uniform(-0.0015, 0.0015)))
@@ -207,5 +207,40 @@ class MockProvider(Provider):
         pts[-1]["c"] = px
         return pts
 
+class WithDerivs:
+    """Adds Indian F&O to a provider. Those contracts are simulated (see derivs.py): each is priced from its
+    index and India VIX, fetched in the same batch as everything else. US options are ordinary Yahoo symbols."""
+    def __init__(self, base): self.base = base
+    def __getattr__(self, k): return getattr(self.base, k)
+
+    def quotes(self, syms):
+        import derivs
+        ys = {to_yahoo(s) for s in syms}; fo = {s for s in ys if s.endswith(".FO")}
+        need = ys - fo
+        cs = {s: derivs.parse(s) for s in fo}
+        if fo: need |= {c["index"] for c in cs.values() if c} | {derivs.VIX}
+        q = self.base.quotes(need) if need else {}
+        now = time.time()
+        for s in fo:
+            v = derivs.fo_quote(s, q, now)
+            if v: q[s] = v
+        return {k: v for k, v in q.items() if k in ys}
+
+    def quote(self, sym):
+        y = to_yahoo(sym)
+        if not y.endswith(".FO"): return self.base.quote(y)
+        q = self.quotes([y]).get(y)
+        if not q: raise ValueError(f"No price for {y}")
+        return q
+
+    def history(self, sym, rng="1D"):
+        import derivs
+        y = to_yahoo(sym)
+        if not y.endswith(".FO"): return self.base.history(y, rng)
+        c = derivs.parse(y)
+        if not c: raise ValueError("Unknown contract")
+        vix = (self.quotes([derivs.VIX]).get(derivs.VIX) or {}).get("price", 14.0)
+        return derivs.fo_history(y, self.base.history(c["index"], rng), vix)
+
 def get_provider():
-    return MockProvider() if os.getenv("MOCK") == "1" else YahooProvider()
+    return WithDerivs(MockProvider() if os.getenv("MOCK") == "1" else YahooProvider())

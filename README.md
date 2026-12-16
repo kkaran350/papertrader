@@ -2,7 +2,7 @@
 
 A free website where people sign up and practise trading Indian stocks (NSE and BSE) and US stocks with ₹10 lakh of virtual money.
 
-**Features:** email/Google login · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
+**Features:** email/Google login · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · F&O: NIFTY and BANK NIFTY futures and options (simulated) and real US options · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
 
 ## How it works
 ```
@@ -54,6 +54,27 @@ suffix (`AAPL.US`); users can type `US:AAPL`. How they work:
   open is shown first.
 - **Financials** are in $ million. For ADRs (TSMC, HDFC Bank, Infosys) the price-based ratios are
   hidden, because one ADR can stand for several shares.
+
+**F&O (futures and options).** The F&O tab has an option chain for NIFTY, BANK NIFTY and US
+stocks (`derivs.py`). Contracts are traded in lots; quantity is lots × lot size.
+- **Indian F&O is simulated.** No free, live feed of NSE F&O prices exists, so prices are worked
+  out from the live index and India VIX with the Black-76 formula (with a small volatility smile).
+  They move, decay over time and react to volatility like real ones, but they are not exchange
+  prices; the app labels them "SIM". Symbols look like `NIFTY26DEC2925800CE.FO` and
+  `NIFTY26DEC29FUT.FO`.
+- **Contracts:** NIFTY lot 65 with weekly (Tuesday) and monthly expiries; BANK NIFTY lot 30,
+  monthly only; three monthly futures each. An expiry on an NSE holiday moves to the trading day
+  before it.
+- **Carry forward (NRML).** Positions stay open until you exit them or they expire. Buying an
+  option costs the premium. Writing an option blocks the premium plus 10% of the strike's value
+  (`OPT_SHORT_MARGIN`); futures block 12% of their value (`FUT_MARGIN`).
+- **Expiry:** contracts expire at 3:30 PM IST on expiry day, and within a minute the server
+  settles them: options at their intrinsic value, futures at the index level.
+- **Charges:** ₹20 per order, STT on sells, exchange, SEBI, stamp duty and GST at F&O rates.
+- **US options are real.** Chains come from Yahoo Finance (mid of bid and ask, else last price),
+  one contract = 100 shares, symbols are OCC codes plus `.OP` (`AAPL261218C00300000.OP`). Buying
+  only: writing options isn't open to investors in India. $0.65 per contract plus the currency
+  conversion fee. Expired contracts settle at intrinsic value at 4 PM New York time.
 
 ## Run locally (no accounts needed)
 ```bash

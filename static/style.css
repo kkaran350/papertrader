@@ -178,7 +178,7 @@ body.stale :is(#idx,#stats,#wl,#tbl){opacity:.6;transition:opacity .3s}   /* las
   .wrap{grid-template-columns:1fr;padding:12px;gap:12px}
   .side{position:static;max-height:none}
   body:not([data-mview=watch]) .side{display:none}
-  body[data-mview=orders] #stats,body[data-mview=orders] .eqpanel,body[data-mview=leaderboard] #stats,body[data-mview=leaderboard] .eqpanel{display:none}
+  body[data-mview=orders] #stats,body[data-mview=orders] .eqpanel,body[data-mview=leaderboard] #stats,body[data-mview=leaderboard] .eqpanel,body[data-mview=fno] #stats,body[data-mview=fno] .eqpanel{display:none}
   body[data-mview=watch] main{display:none}
   .stats{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
   .stat{padding:12px 13px}.stat .v{font-size:18px}.stat.hero{grid-column:1/-1}.stat.hero .v{font-size:24px}
@@ -205,7 +205,7 @@ body.stale :is(#idx,#stats,#wl,#tbl){opacity:.6;transition:opacity .3s}   /* las
   @keyframes sheet{from{transform:translateY(100%)}}
   .mh{border-radius:20px 20px 0 0}
   #toasts{left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom))}.toast{max-width:none}
-  .bnav{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+  .bnav{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:40;background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
   .bnav button{border:0;background:none;display:grid;justify-items:center;gap:2px;font-size:11px;color:var(--muted);padding:6px 0;font-weight:600}
   .bnav button span{font-size:19px;line-height:1}.bnav button.on{color:var(--accent)}
   footer{padding-bottom:16px}
@@ -283,3 +283,27 @@ body.stale :is(#idx,#stats,#wl,#tbl){opacity:.6;transition:opacity .3s}   /* las
   .tbl .ftable td:first-child,.tbl .ftable th:first-child{text-align:left}
   .tbl .ftable td:before{content:none}
 }
+
+/* F&O option chain */
+.fnobar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:14px 16px 4px}
+.fnobar .seg{flex:0 1 auto}.fnobar select{width:auto;min-width:150px}
+.fnous{display:flex;gap:6px}.fnous input{width:110px;text-transform:uppercase}
+.fnohead{display:flex;gap:22px;flex-wrap:wrap;padding:8px 16px;font-size:14px}.fnohead b{font-size:16px}
+.fnonote{margin:4px 16px 6px;font-size:12px;color:var(--muted);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.fno .fsub,#tbl > .fsub{padding:0 16px}
+.futs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;padding:0 16px 6px}
+.fut{display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+.fut > div:first-child{display:grid}.fut .mini{margin-left:4px}
+.chainwrap{max-height:520px;overflow:auto;margin:0 16px 16px;border:1px solid var(--line);border-radius:12px}
+.chain{width:100%;border-collapse:collapse;font-size:13px}
+.chain th{position:sticky;top:0;background:var(--panel);z-index:1;padding:8px;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);border-bottom:1px solid var(--line)}
+.chain td{padding:6px 8px;border-bottom:1px solid var(--line)}
+.chain td.k{text-align:center;font-weight:700;background:var(--panel2);width:90px}.chain td.k small{display:block;font-weight:500;font-size:10px;color:var(--muted)}
+.chain td.cp{white-space:nowrap}.chain td.cp > *{vertical-align:middle}
+.chain td.cp .cpx{display:inline-grid;min-width:70px;text-align:right}.chain td.cp .cpx small{font-size:10.5px}
+.chain td.cp .cbs{display:inline-flex;gap:4px;margin:0 6px}.chain td.cp .mini{padding:3px 8px}
+.chain tr td:first-child{text-align:right}.chain tr td:first-child .cbs{float:left;margin:0}
+.chain td.itm{background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.chain tr.atm td{border-top:2px solid var(--accent);border-bottom:2px solid var(--accent)}
+@media(max-width:900px){.chainwrap{max-height:62vh;margin:0 10px 12px}.fnobar,.fnohead{padding-left:12px;padding-right:12px}.futs{padding:0 10px 6px}
+  .chain td{padding:5px 4px}.chain td.cp .cpx small{display:none}.chain td.cp .cpx{min-width:52px}.chain td.k{width:64px}.chain td.cp .mini{padding:3px 6px}}

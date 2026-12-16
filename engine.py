@@ -3,8 +3,10 @@ import time, threading
 from datetime import datetime, timedelta, time as dtime
 from zoneinfo import ZoneInfo
 import holidays
-from costs import charges, us_charges, US_FX_FEE
+from costs import charges, us_charges, US_FX_FEE, fo_charges, us_option_charges
 from data import to_yahoo, is_us, INDICES, FX
+import derivs
+from derivs import is_deriv
 
 IST = ZoneInfo("Asia/Kolkata")
 SLIPPAGE = 0.0005          # 5 bps against you on market / SL-M orders
@@ -73,6 +75,8 @@ class Engine:
     @staticmethod
     def fee(sym, side, value, qty, intraday, rate):
         """Charges in rupees for a trade worth `value` in the stock's own currency."""
+        if sym.endswith(".FO"): return fo_charges(side, value, (derivs.parse(sym) or {}).get("kind", "OPT"))
+        if sym.endswith(".OP"): return us_option_charges(side, value, max(1, qty // derivs.US_LOT), rate)
         return us_charges(side, value, qty, rate) if is_us(sym) else charges(side, value, intraday, exch(sym))
 
     # ---------- profiles ----------
@@ -126,10 +130,16 @@ class Engine:
             return {"id": oid, "status": "REJECTED", "reason": reason}
         if symbol.startswith("^") or symbol.endswith("=X"): return reject("Indices cannot be traded")
         us, m = is_us(symbol), mkt(symbol); cur = "$" if us else "₹"
-        if us and product == "MIS": return reject("US stocks can only be bought for delivery: intraday trading and short selling "
+        if us and product == "MIS" and not is_deriv(symbol): return reject("US stocks can only be bought for delivery: intraday trading and short selling "
                                                    "aren't available to investors in India.")
         if side not in ("BUY", "SELL"): return reject("Side must be BUY or SELL")
-        if product not in ("CNC", "MIS"): return reject("Product must be CNC (delivery) or MIS (intraday)")
+        con = derivs.parse(symbol) if is_deriv(symbol) else None
+        if is_deriv(symbol):
+            if not con: return reject("Unknown contract")
+            product = "NRML"                          # futures and options are carried forward until expiry
+            if con["expires_at"] <= time.time(): return reject("This contract has expired")
+            if isinstance(qty, int) and qty % con["lot"]: return reject(f"Quantity must be in whole lots of {con['lot']}")
+        elif product not in ("CNC", "MIS"): return reject("Product must be CNC (delivery) or MIS (intraday)")
         if otype not in ("MARKET", "LIMIT", "SL", "SL-M"): return reject("Unknown order type")
         if not isinstance(qty, int) or qty <= 0: return reject("Quantity must be a positive whole number")
         if otype in ("LIMIT", "SL") and not (limit_price and limit_price > 0): return reject("Price is required")
@@ -150,7 +160,9 @@ class Engine:
             pos = t.one("SELECT qty FROM positions WHERE user_id=? AND symbol=? AND product=?", (uid, symbol, product))
             pq = pos["qty"] if pos else 0
             err = None
-            if product == "CNC" and side == "SELL" and pq < qty:
+            if con and con["market"] == "US" and side == "SELL" and pq < qty:
+                err = "You can only sell US options you hold: writing (selling) options isn't available for US contracts."
+            elif product == "CNC" and side == "SELL" and pq < qty:
                 err = f"Insufficient holdings: you hold {pq} of {symbol.removesuffix('.US')}. " + (
                     "Short selling isn't available for US stocks." if us else "Short selling is only allowed in Intraday (MIS).")
             else:
@@ -171,9 +183,13 @@ class Engine:
         """Rupees needed (incl. estimated charges) for the part of the order that opens new exposure."""
         if product == "CNC":
             return price * qty * rate + self.fee(symbol, side, price * qty, qty, False, rate) if side == "BUY" else 0.0
-        closing = min(abs(pq), qty) if pq * (1 if side == "BUY" else -1) < 0 else 0
+        sgn = 1 if side == "BUY" else -1
+        closing = min(abs(pq), qty) if pq * sgn < 0 else 0
         opening = qty - closing
-        return price * opening / MIS_LEVERAGE + charges(side, price * qty, True, exch(symbol)) if opening else 0.0
+        if not opening: return 0.0
+        fee = self.fee(symbol, side, price * qty, qty, product == "MIS", rate)
+        if product == "NRML": return derivs.margin(symbol, sgn, price, opening, rate) + fee
+        return price * opening / MIS_LEVERAGE + fee
 
     def estimate(self, uid, symbol, side, qty, price, product):
         symbol, side, product = to_yahoo(symbol), side.upper(), product.upper()
@@ -184,6 +200,7 @@ class Engine:
                "required": round(self._required(symbol, side, qty, product, price, pos["qty"] if pos else 0, rate), 2),
                "available": round(cash, 2)}
         if is_us(symbol): out.update(value_usd=round(v, 2), fx=round(rate, 4), fx_fee_pct=round(US_FX_FEE * 100, 2))
+        if is_deriv(symbol): out["lot"] = (derivs.parse(symbol) or {}).get("lot")
         return out
 
     # ---------- matching ----------
@@ -227,14 +244,19 @@ class Engine:
                 gross = (price * rate - pa * pf) * qty; nq, na = pq - qty, pa; cash += value * rate - fee; is_close = 1
             if cash < -1e-6: return fail("Insufficient funds")
         else:
+            # MIS (intraday) and NRML (futures and options): money is blocked as margin, profit settles on close.
+            # P&L is in rupees: US option prices are converted at the trade's rate (pf = rate at opening).
             cq = min(abs(pq), qty) if pq * sgn < 0 else 0
             oq = qty - cq; nm = pm; na = pa
             if cq:
-                gross = (price - pa) * cq * (1 if pq > 0 else -1); rel = pm * cq / abs(pq)
+                gross = (price * rate - pa * pf) * cq * (1 if pq > 0 else -1); rel = pm * cq / abs(pq)
                 nm -= rel; cash += rel + gross; is_close = 1
             if oq:
-                need = price * oq / MIS_LEVERAGE; cash -= need; nm += need
-                na = (pa * abs(pq) + price * oq) / (abs(pq) + oq) if pq * sgn > 0 else price
+                need = derivs.margin(sym, sgn, price, oq, rate) if prod == "NRML" else price * oq / MIS_LEVERAGE
+                cash -= need; nm += need
+                if pq * sgn > 0:
+                    na = (pa * abs(pq) + price * oq) / (abs(pq) + oq); nf = (pa * abs(pq) * pf + price * oq * rate) / (na * (abs(pq) + oq))
+                else: na, nf = price, rate
             nq = pq + sgn * qty; cash -= fee
             if cash < -1e-6: return fail("Insufficient margin")
         if nq == 0:
@@ -294,6 +316,35 @@ class Engine:
                             (m["user_id"], time.time(), m["symbol"], "SELL" if cur["qty"] > 0 else "BUY", abs(cur["qty"])))["id"]
                 self._execute(t, t.one("SELECT * FROM orders WHERE id=?", (oid,)), q["price"])
 
+    def settle_expired(self):
+        """Close futures and options at expiry: options at what they're worth (intrinsic value), futures at the
+        index or stock price. Open orders on expired contracts are canceled."""
+        now = time.time()
+        pos = [p for p in self.db.q("SELECT * FROM positions WHERE product='NRML'") if (derivs.parse(p["symbol"]) or {}).get("expires_at", now + 1) <= now]
+        olds = [o for o in self.db.q("SELECT id, symbol FROM orders WHERE status='OPEN' AND product='NRML'")
+                if (derivs.parse(o["symbol"]) or {}).get("expires_at", now + 1) <= now]
+        if olds:
+            with self.db.tx() as t:
+                for o in olds: t.x("UPDATE orders SET status='CANCELED', reason='Contract expired' WHERE id=? AND status='OPEN'", (o["id"],))
+        if not pos: return 0
+        cons = {p["symbol"]: derivs.parse(p["symbol"]) for p in pos}
+        q = self.p.quotes({c["index"] for c in cons.values()} | ({FX} if any(c["market"] == "US" for c in cons.values()) else set()))
+        n = 0
+        for p in pos:
+            c = cons[p["symbol"]]; und = q.get(c["index"])
+            rate = (q.get(FX) or {}).get("price") if c["market"] == "US" else 1.0
+            if not und or not rate: continue
+            price = derivs.settlement(c, und["price"])
+            with self.db.tx() as t:
+                self._lock(t, p["user_id"])
+                cur = t.one("SELECT qty FROM positions WHERE user_id=? AND symbol=? AND product='NRML'", (p["user_id"], p["symbol"]))
+                if not cur: continue
+                oid = t.one("INSERT INTO orders(user_id,ts,symbol,side,qty,product,type,status,reason,tag) "
+                            "VALUES(?,?,?,?,?,'NRML','MARKET','OPEN','Settled at expiry','expiry') RETURNING id",
+                            (p["user_id"], now, p["symbol"], "SELL" if cur["qty"] > 0 else "BUY", abs(cur["qty"])))["id"]
+                self._execute(t, t.one("SELECT * FROM orders WHERE id=?", (oid,)), price, rate); n += 1
+        return n
+
     def value_all(self, kind=None):
         """Mark every account to market (for the leaderboard) and optionally record equity snapshots."""
         pos = self.db.q("SELECT user_id, symbol, product, qty, avg, margin, fx FROM positions")
@@ -305,7 +356,8 @@ class Engine:
         for p in pos:
             ltp = quotes[p["symbol"]]["price"] if p["symbol"] in quotes else p["avg"]
             r = (usd or p["fx"]) if is_us(p["symbol"]) else 1.0
-            val[p["user_id"]] = val.get(p["user_id"], 0) + (ltp * p["qty"] * r if p["product"] == "CNC" else p["margin"] + (ltp - p["avg"]) * p["qty"])
+            val[p["user_id"]] = val.get(p["user_id"], 0) + (ltp * p["qty"] * r if p["product"] == "CNC" else
+                                                            p["margin"] + (ltp * r - p["avg"] * (p["fx"] or 1)) * p["qty"])
         holders = {p["user_id"] for p in pos}
         now = time.time()
         with self.db.tx() as t:
@@ -323,7 +375,7 @@ class Engine:
     # ---------- watchlist ----------
     def wl_add(self, uid, symbol):
         y = to_yahoo(symbol)
-        if y.startswith("^") or y.endswith("=X"): return False
+        if y.startswith("^") or y.endswith("=X") or is_deriv(y): return False
         if self.db.val("SELECT COUNT(*) AS n FROM watchlist WHERE user_id=?", (uid,)) >= 50: raise Rejected("Watchlist is limited to 50 stocks")
         try: self.p.quote(y)
         except Exception: return False
@@ -353,12 +405,15 @@ class Engine:
             ("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)),
             ("SELECT * FROM fills WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)),
             # delivery shares bought today: their day's P&L counts from the buy price, not yesterday's close
-            ("SELECT symbol, ts, qty, price, fx FROM fills WHERE user_id=? AND ts>=? AND product='CNC' AND side='BUY'",
-             (uid, min(today0, us0))),
+            # (and futures/options opened today, whose day's P&L is simply their P&L)
+            ("SELECT symbol, product, side, ts, qty, price, fx FROM fills WHERE user_id=? AND ts>=? AND "
+             "((product='CNC' AND side='BUY') OR product='NRML')", (uid, min(today0, us0))),
         ])
-        bought = {}
+        bought, fo_today = {}, {}
         for b in buys:
             if b["ts"] < (us0 if is_us(b["symbol"]) else today0): continue
+            if b["product"] == "NRML":
+                fo_today[b["symbol"]] = fo_today.get(b["symbol"], 0) + (b["qty"] if b["side"] == "BUY" else -b["qty"]); continue
             q, v = bought.get(b["symbol"], (0, 0.0))
             bought[b["symbol"]] = (q + b["qty"], v + b["qty"] * b["price"] * (b["fx"] or 1))
         f, acct, ofp = agg[0], acct[0], ofp[0]
@@ -383,6 +438,10 @@ class Engine:
                    "value": round(value, 2), "cost": round(cost, 2), "pnl": round(unreal, 2),
                    "pnl_pct": round(unreal / cost * 100, 2) if cost else 0, "day_chg_pct": q["chg_pct"] if q else 0}
             if is_us(p["symbol"]): row.update(fx=round(r_now, 4), avg_fx=round(p["fx"], 4))
+            if is_deriv(p["symbol"]):
+                c = derivs.parse(p["symbol"]) or {}
+                row.update(label=derivs.label(p["symbol"]), lot=c.get("lot"), expiry=c.get("expiry").isoformat() if c.get("expiry") else None,
+                           theo=p["symbol"].endswith(".FO"))
             if p["product"] == "CNC":
                 bq, bv = bought.get(p["symbol"], (0, 0.0))
                 if bq > p["qty"]: bv, bq = bv * p["qty"] / bq, p["qty"]      # some of today's buys were sold again
@@ -390,7 +449,10 @@ class Engine:
                 holdings.append(row)
                 hold_val += value; hold_cost += cost
             else:
-                row["day_pnl"] = row["pnl"]; row["margin"] = round(p["margin"], 2); positions.append(row)
+                t_net = fo_today.get(p["symbol"], 0)
+                carried = p["product"] == "NRML" and not (t_net * p["qty"] > 0 and abs(t_net) >= abs(p["qty"]))
+                row["day_pnl"] = round((ltp * r_now - prev * r_prev) * p["qty"], 2) if carried else row["pnl"]
+                row["margin"] = round(p["margin"], 2); positions.append(row)
                 mis_margin += p["margin"]; mis_unreal += unreal
             day_pnl += row["day_pnl"]
         rt = f["rt"]
