@@ -82,3 +82,33 @@ def test_settled_at_expiry(eng, monkeypatch):
     assert settle[ce] == 250.0 and settle[fut] == 25750.0                              # intrinsic value / index level
     assert d["funds"]["available"] > cash0
     assert eng.place("u", ce, "BUY", 65)["reason"] == "This contract has expired"
+
+
+def test_us_chain_from_listed_contracts(monkeypatch):
+    """When Yahoo's option-chain API refuses us, the chain is built from quotes of the listed contracts."""
+    from datetime import date
+    import derivs
+    derivs._us_cache.clear()
+    listed = {}
+    for exp in (date(2026, 12, 18), date(2027, 1, 15), date(2027, 6, 17)):   # 18 Jun 2027 is Juneteenth: Thursday
+        for k in range(250, 410, 5):
+            for r in "CP":
+                listed[derivs.occ("AAPL", exp, r, k)] = {"price": 3.0, "prev_close": 2.5}
+    asked = []
+    def quotes(syms):
+        asked.append(len(syms)); return {s: listed[s] for s in syms if s in listed}
+    def broken(*a, **k): raise RuntimeError("401 Unauthorized")
+    monkeypatch.setattr(derivs, "us_expiries", broken)
+    monkeypatch.setattr(derivs, "_yf_down_until", 0.0)
+    monkeypatch.setattr(derivs, "_ny_today", lambda: date(2026, 12, 16))
+    exps, c = derivs.us_option_chain("AAPL", "", 327.68, quotes)
+    assert exps == ["2026-12-18", "2027-01-15", "2027-06-17"]
+    assert c["expiry"] == "2026-12-18" and c["source"] == "last" and c["lot"] == 100
+    assert c["atm"] == 330 and all(r["strike"] % 5 == 0 for r in c["rows"])   # the 2.5 grid found too few, so 5
+    row = next(r for r in c["rows"] if r["strike"] == 330)
+    assert row["CE"]["symbol"] == "AAPL261218C00330000.OP" and row["CE"]["chg"] == 0.5
+    assert derivs.parse(row["PE"]["symbol"])["strike"] == 330
+    assert derivs._yf_down_until > 0                     # the broken API is skipped for a while
+    n = len(asked); derivs.us_option_chain("AAPL", "2027-01-15", 327.68, quotes)
+    assert len(asked) > n                                # new expiry fetched; listed expiries came from the cache
+    derivs._us_cache.clear()

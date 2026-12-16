@@ -5,7 +5,8 @@ so contracts are priced from the live index and India VIX with the standard Blac
 move with the market, decay with time and react to volatility like real ones, but are theoretical,
 not traded prices. Contract rules (lot sizes, expiry days, strike steps) follow NSE's as of 2026.
 
-US options are REAL: chains and prices come from Yahoo (delayed, US market hours).
+US options are REAL: chains and prices come from Yahoo (delayed, US market hours). When Yahoo's
+option-chain API refuses us, the chain is built from quotes of the listed contracts (see listed_chain).
 
 Symbols:
   Indian futures  NIFTY26DEC29FUT.FO            (underlying, YY MON DD expiry, FUT)
@@ -78,6 +79,9 @@ def label(sym):
 
 
 # ---------- Indian expiries: weekly on Tuesday (NIFTY), monthly on the month's last Tuesday ----------
+def _ny_today(): return datetime.now(NY).date()
+
+
 def _trading_day_back(d):
     while d.weekday() >= 5 or d in NSE_HOLIDAYS: d -= timedelta(1)
     return d
@@ -242,6 +246,110 @@ def us_chain(und, exp, spot=None, width=15):
            "currency": "USD", "rows": [{"strike": k, "CE": calls.get(k), "PE": puts.get(k)} for k in strikes]}
     with _us_lock: _us_cache[key] = (time.time(), res)
     return res
+
+
+# ---------- US option chains without Yahoo's options API ----------
+# Yahoo's option-chain API needs a session token ("crumb") that Yahoo often refuses to cloud servers. Its
+# ordinary price API answers OCC contract symbols without one, so the chain can be built from the listed
+# contracts themselves: guess the standard expiry Fridays and strikes, quote them in batches, and keep the
+# ones that exist. These are real last-traded prices (no bid/ask or implied volatility).
+NYSE_HOLIDAYS = holidays.financial_holidays("NYSE")
+_yf_down_until = 0.0
+
+
+def occ(und, exp, right, strike):
+    return f"{und}{exp:%y%m%d}{right}{round(strike * 1000):08d}.OP"
+
+
+def _trading_day_back(d):
+    while d.weekday() >= 5 or d in NYSE_HOLIDAYS: d -= timedelta(days=1)
+    return d
+
+
+def _strike_steps(spot):
+    if spot < 25: return [0.5, 1]
+    if spot < 100: return [1, 2.5, 5]
+    if spot < 500: return [2.5, 5, 10]
+    if spot < 1500: return [5, 10, 25]
+    return [10, 25, 50]
+
+
+def listed_expiries(und, spot, quotes, today=None):
+    """Expiry dates that have listed contracts: weekly Fridays for 9 weeks, then monthly (3rd Friday) for a year."""
+    key = (und, "listed")
+    with _us_lock:
+        c = _us_cache.get(key)
+        if c and time.time() - c[0] < 1800: return c[1]
+    today = today or _ny_today()
+    cand = set()
+    d = today + timedelta(days=(4 - today.weekday()) % 7)
+    for i in range(9): cand.add(d + timedelta(weeks=i))
+    y, m = today.year, today.month
+    for i in range(13):
+        mm, yy = (m - 1 + i) % 12 + 1, y + (m - 1 + i) // 12
+        first = date(yy, mm, 1); cand.add(first + timedelta(days=(4 - first.weekday()) % 7 + 14))
+    cand = sorted({_trading_day_back(x) for x in cand if x >= today})
+    probe = {}
+    for e in cand:
+        for st in _strike_steps(spot):
+            k = round(spot / st) * st
+            probe[occ(und, e, "C", k)] = e
+    got = quotes(set(probe))
+    out = sorted({probe[s].isoformat() for s in got if s in probe})
+    with _us_lock: _us_cache[key] = (time.time(), out)
+    return out
+
+
+def listed_chain(und, exp, spot, quotes, width=15):
+    """Chain for one expiry from quotes of the individual contracts."""
+    key = (und, exp, "listed")
+    with _us_lock:
+        c = _us_cache.get(key)
+        if c and time.time() - c[0] < 60: return c[1]
+    e = date.fromisoformat(exp)
+    rows = {}
+    for st in _strike_steps(spot):          # finest grid first; widen if few strikes exist on it
+        base = round(spot / st) * st
+        ks = [round(base + i * st, 2) for i in range(-width, width + 1) if base + i * st > 0]
+        want = {occ(und, e, r, k): (k, r) for k in ks for r in "CP"}
+        q = quotes(set(want))
+        for s, v in q.items():
+            if s not in want: continue
+            k, r = want[s]
+            rows.setdefault(k, {})["CE" if r == "C" else "PE"] = {
+                "symbol": s, "price": v["price"], "chg": round(v["price"] - (v.get("prev_close") or v["price"]), 2),
+                "iv": None, "bid": None, "ask": None, "oi": 0}
+        if len(rows) >= 8: break
+    strikes = sorted(rows)
+    if spot and strikes:
+        i = min(range(len(strikes)), key=lambda j: abs(strikes[j] - spot))
+        strikes = strikes[max(0, i - width): i + width + 1]
+    atm = min(strikes, key=lambda k: abs(k - spot)) if strikes else None
+    res = {"underlying": und, "name": und, "spot": spot, "atm": atm, "lot": US_LOT, "expiry": exp, "theoretical": False,
+           "currency": "USD", "source": "last", "rows": [{"strike": k, "CE": rows[k].get("CE"), "PE": rows[k].get("PE")} for k in strikes]}
+    with _us_lock: _us_cache[key] = (time.time(), res)
+    return res
+
+
+def us_option_chain(und, exp, spot, quotes):
+    """Yahoo's option-chain API when it answers; otherwise the chain built from contract prices.
+    Returns (expiries, chain)."""
+    global _yf_down_until
+    if time.time() >= _yf_down_until:
+        try:
+            exps = us_expiries(und)
+            if exps:
+                e = exp if exp in exps else exps[0]
+                c = us_chain(und, e, spot)
+                if c["rows"]: return exps, c
+        except Exception:
+            pass
+        with _us_lock: _us_cache.pop((und, None), None)   # don't remember the failure for 30 minutes
+        _yf_down_until = time.time() + 600                   # skip the token dance for a while
+    exps = listed_expiries(und, spot, quotes)
+    if not exps: return [], None
+    e = exp if exp in exps else exps[0]
+    return exps, listed_chain(und, e, spot, quotes)
 
 
 def _f(x):

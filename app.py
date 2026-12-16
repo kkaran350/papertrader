@@ -171,11 +171,9 @@ def option_chain(u: str, exp: str = "", user=Depends(user)):
     if not m: raise HTTPException(400, "Choose NIFTY, BANKNIFTY or a US stock like US:AAPL")
     sym = m.group(1)
     try:
-        exps = derivs.us_expiries(sym)
-        if not exps: raise HTTPException(404, f"No listed options for {sym}")
-        e = exp if exp in exps else exps[0]
         spot = eng.p.quote(sym + ".US")["price"]
-        c = derivs.us_chain(sym, e, spot)
+        exps, c = derivs.us_option_chain(sym, exp, spot, eng.p.quotes)
+        if not c: raise HTTPException(404, f"No listed options for {sym}")
     except HTTPException: raise
     except Exception: raise HTTPException(503, "Couldn't load the option chain right now. Try again in a minute.")
     return {**c, "expiries": exps[:16], "futures": []}
