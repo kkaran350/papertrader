@@ -111,3 +111,18 @@ def test_history_skips_blank_yahoo_rows(monkeypatch):
     h = data.YahooProvider().history("NVDA.US", "6M")
     assert [p["c"] for p in h] == [1.0, 3.0] and h[1]["l"] == 3.0 and h[1]["v"] == 0
     json.dumps(h, allow_nan=False)
+
+
+@pytest.mark.parametrize("url", URLS)
+def test_days_pnl_for_shares_bought_today(url):
+    """Shares bought today count from the buy price, not yesterday's close (it used to show a 'loss' from before the buy)."""
+    p = Fixed({"RELIANCE.NS": 1000.0, "RELIANCE.NS_prev": 1100.0, "AAPL.US": 200.0, "AAPL.US_prev": 190.0, FX: 90.0})
+    e = Engine(p, fresh_db(url), enforce_hours=False); e.ensure_profile("u")
+    assert e.place("u", "RELIANCE", "BUY", 10)["status"] == "FILLED"
+    assert e.place("u", "US:AAPL", "BUY", 5)["status"] == "FILLED"
+    f = e.dashboard("u")["funds"]
+    assert f["day_pnl"] == pytest.approx(f["total_pnl"], abs=0.02)        # everything was bought today
+    p.px["RELIANCE.NS"] = 1010.0
+    d = e.dashboard("u"); h = next(x for x in d["holdings"] if x["symbol"] == "RELIANCE.NS")
+    assert h["day_pnl"] == pytest.approx(h["pnl"], abs=0.01) and h["day_pnl"] > 0
+    assert d["funds"]["day_pnl"] == pytest.approx(d["funds"]["total_pnl"], abs=0.02)

@@ -339,7 +339,8 @@ class Engine:
         """Everything the main screen needs. All reads go to the database in one round trip.
         Order and trade history are left out (None) when `hist` shows the browser already has them."""
         today0 = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-        pos, wl, oo, agg, acct, ofp, orders, fills = self.db.batch([
+        us0 = datetime.now(NY).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()   # the US trading day
+        pos, wl, oo, agg, acct, ofp, orders, fills, buys = self.db.batch([
             ("SELECT * FROM positions WHERE user_id=?", (uid,)),
             ("SELECT symbol FROM watchlist WHERE user_id=? ORDER BY pos", (uid,)),
             ("SELECT DISTINCT symbol FROM orders WHERE user_id=? AND status='OPEN'", (uid,)),
@@ -351,7 +352,15 @@ class Engine:
              "COALESCE(SUM(CASE WHEN status='OPEN' AND type='LIMIT' THEN 1 ELSE 0 END),0) AS ol FROM orders WHERE user_id=?", (uid,)),
             ("SELECT * FROM orders WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)),
             ("SELECT * FROM fills WHERE user_id=? ORDER BY id DESC LIMIT 100", (uid,)),
+            # delivery shares bought today: their day's P&L counts from the buy price, not yesterday's close
+            ("SELECT symbol, ts, qty, price, fx FROM fills WHERE user_id=? AND ts>=? AND product='CNC' AND side='BUY'",
+             (uid, min(today0, us0))),
         ])
+        bought = {}
+        for b in buys:
+            if b["ts"] < (us0 if is_us(b["symbol"]) else today0): continue
+            q, v = bought.get(b["symbol"], (0, 0.0))
+            bought[b["symbol"]] = (q + b["qty"], v + b["qty"] * b["price"] * (b["fx"] or 1))
         f, acct, ofp = agg[0], acct[0], ofp[0]
         token = f"{ofp['n']}.{ofp['mx']}.{ofp['op']}.{ofp['ol']}.{f['n']}.{f['mx']}"
         wl = [r["symbol"] for r in wl]; oo = {r["symbol"] for r in oo}
@@ -375,7 +384,10 @@ class Engine:
                    "pnl_pct": round(unreal / cost * 100, 2) if cost else 0, "day_chg_pct": q["chg_pct"] if q else 0}
             if is_us(p["symbol"]): row.update(fx=round(r_now, 4), avg_fx=round(p["fx"], 4))
             if p["product"] == "CNC":
-                row["day_pnl"] = round((ltp * r_now - prev * r_prev) * p["qty"], 2); holdings.append(row)
+                bq, bv = bought.get(p["symbol"], (0, 0.0))
+                if bq > p["qty"]: bv, bq = bv * p["qty"] / bq, p["qty"]      # some of today's buys were sold again
+                row["day_pnl"] = round((ltp * r_now - prev * r_prev) * (p["qty"] - bq) + ltp * r_now * bq - bv, 2)
+                holdings.append(row)
                 hold_val += value; hold_cost += cost
             else:
                 row["day_pnl"] = row["pnl"]; row["margin"] = round(p["margin"], 2); positions.append(row)
