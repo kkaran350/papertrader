@@ -52,8 +52,9 @@ class YahooProvider(Provider):
     def _spark(self, ys):
         """Fetch prices for up to 20 Yahoo symbols in one request."""
         import json, urllib.parse, yfinance as yf
-        url = self.SPARK.format(",".join(urllib.parse.quote(y, safe="") for y in ys))
-        res = (json.loads(yf.Ticker(ys[0])._data.cache_get(url=url).text).get("spark") or {}).get("result") or []
+        url = self.SPARK.format(",".join(urllib.parse.quote(y, safe="") for y in ys)) + f"&_={int(time.time() * 1000)}"  # skip Yahoo's edge cache
+        # _data.get, not cache_get: cache_get keeps the first reply for a URL forever, which froze prices
+        res = (json.loads(yf.Ticker(ys[0])._data.get(url=url).text).get("spark") or {}).get("result") or []
         out, now = {}, time.time()
         for r in res:
             try:
