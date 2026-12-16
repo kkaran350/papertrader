@@ -5,11 +5,21 @@ const num = (n, d = 2, loc = 'en-IN') => (Math.abs(n) < 0.5 / 10 ** d ? 0 : Numb
 const inr = (n, d = 2) => (n <= -0.5 / 10 ** d ? '-' : '') + '₹' + num(Math.abs(n), d);
 const sgn = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
 const sg = (n, d = 2) => (n >= 0.5 / 10 ** d ? '+' : '') + num(n, d);
-const isIdx = s => /^\^|=X$/.test(s || '');                       // an index or the dollar rate: chart only, no trading
-const bare = s => s.replace(/\.(NS|BO|US)$/, ''), disp = s => isIdx(s) ? esc(D?.indices?.[s]?.name || s) : esc(bare(s)),
-  exc = s => isIdx(s) ? 'INDEX' : s.endsWith('.BO') ? 'BSE' : s.endsWith('.US') ? 'US' : 'NSE';
+const isIdx = s => /^\^|=X$/.test(s || '');
+// futures & options: NIFTY26DEC2925800CE.FO (simulated Indian F&O), AAPL261218C00300000.OP (real US options)
+const FO_RE = /^(NIFTY|BANKNIFTY)(\d{2})([A-Z]{3})(\d{2})(?:(FUT)|(\d+)(CE|PE))\.FO$/, OP_RE = /^([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})\.OP$/;
+const isDer = s => /\.(FO|OP)$/.test(s || ''), LOTS = {NIFTY: 65, BANKNIFTY: 30};   // lot sizes: keep in step with derivs.py
+const MONS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function fnoLabel(s) {
+  let m = FO_RE.exec(s); if (m) return m[5] ? `${m[1]} ${+m[4]} ${m[3]} FUT` : `${m[1]} ${+m[4]} ${m[3]} ${m[6]} ${m[7]}`;
+  m = OP_RE.exec(s); if (m) return `${m[1]} ${+m[4]} ${MONS[+m[3] - 1]} ${m[2]} $${+m[6] / 1000} ${m[5] === 'C' ? 'CALL' : 'PUT'}`;
+  return s;
+}
+const lotOf = s => { const m = FO_RE.exec(s || ''); return m ? LOTS[m[1]] : OP_RE.test(s || '') ? 100 : 1; };                       // an index or the dollar rate: chart only, no trading
+const bare = s => isDer(s) ? fnoLabel(s) : s.replace(/\.(NS|BO|US)$/, ''), disp = s => isIdx(s) ? esc(D?.indices?.[s]?.name || s) : esc(bare(s)),
+  exc = s => isIdx(s) ? 'INDEX' : s.endsWith('.FO') ? 'NFO' : s.endsWith('.OP') ? 'US OPT' : s.endsWith('.BO') ? 'BSE' : s.endsWith('.US') ? 'US' : 'NSE';
 /* US stocks are priced in dollars; everything in your account (cash, values, P&L) stays in rupees */
-const isUS = s => !!s && s.endsWith('.US');
+const isUS = s => !!s && /\.(US|OP)$/.test(s);
 const usd = (n, d = 2) => (n <= -0.5 / 10 ** d ? '-' : '') + '$' + num(Math.abs(n), d, 'en-US');
 const money = (s, n) => isUS(s) ? usd(n) : inr(n);              // a share price, with its currency
 const pxs = (s, n, d = 2) => isUS(s) ? usd(n, d) : num(n, d);   // prices in lists: dollars marked, rupees plain
@@ -270,7 +280,7 @@ function renderStats() {
   $('#stats').innerHTML = c('💼 Portfolio value', inr(f.equity), `${sg(f.total_pnl_pct)}% since start`, '', 'hero') +
     c('Total P&L', inr(f.total_pnl), `<span class="mut">Realized ${inr(f.realized)}</span>`, sgn(f.total_pnl)) + c("Today's P&L", inr(f.day_pnl), '<span class="mut">incl. open positions</span>', sgn(f.day_pnl)) +
     c('Available cash', inr(f.available), '<span class="mut">ready to invest</span>') + c('Invested', inr(f.invested), `<span class="mut">Now ${inr(f.holdings_value)}</span>`) +
-    c('Intraday margin', inr(f.margin_used), '<span class="mut">blocked for MIS</span>') + c('Charges paid', inr(f.charges), '<span class="mut">STT, taxes, fees</span>');
+    c('Margin used', inr(f.margin_used), '<span class="mut">intraday &amp; F&amp;O</span>') + c('Charges paid', inr(f.charges), '<span class="mut">STT, taxes, fees</span>');
 }
 function renderWL() {
   const wl = D.watchlist, box = $('#wl'); $('#wlcount').textContent = `(${wl.length})`;
@@ -296,11 +306,11 @@ const empty = (ill, t, s) => `<div class="empty"><div class="ill">${ill}</div><b
 const skeleton = (n = 6) => `<div class="skel">${'<i></i>'.repeat(n)}</div>`;
 const td = (label, html, cls = '') => `<td data-label="${label}" class="${cls}">${html}</td>`;
 function posTable(rows, kind) {
-  if (!rows.length) return kind === 'MIS' ? empty('⚡', 'No open intraday positions', 'Place an Intraday (MIS) order. It is squared off automatically at 3:15 PM IST.') : empty('🌱', 'No holdings yet', 'Buy shares with “Delivery (CNC)” and they will show up here.');
+  if (!rows.length) return kind === 'MIS' ? empty('⚡', 'No open positions', 'Intraday (MIS) trades are squared off at 3:15 PM IST. Futures & options (F&O tab) stay open until you exit or they expire.') : empty('🌱', 'No holdings yet', 'Buy shares with “Delivery (CNC)” and they will show up here.');
   let tp = 0, tv = 0, tc = 0, td_ = 0;
   const R = rows.some(r => isUS(r.symbol)) ? ' (₹)' : '';     // with US stocks in the list, say which columns are rupees
   const body = rows.map(r => { tp += r.pnl; tv += r.value; tc += r.cost; td_ += r.day_pnl;
-    return `<tr>${td('', `<span><b>${disp(r.symbol)}</b> <span class="exch">${exc(r.symbol)}</span> ${kind === 'MIS' ? `<span class="st">${r.qty < 0 ? 'SHORT' : 'LONG'}</span>` : ''}</span><b class="num only-m ${sgn(r.pnl)}">${sg(r.pnl)}</b>`, 'l head')}
+    return `<tr>${td('', `<span><b>${disp(r.symbol)}</b> <span class="exch">${exc(r.symbol)}</span> ${kind === 'MIS' ? `<span class="st">${r.product === 'NRML' ? (r.theo ? 'F&O · SIM' : 'OPTION') + ' · ' : ''}${r.qty < 0 ? 'SHORT' : 'LONG'}</span>` : ''}</span><b class="num only-m ${sgn(r.pnl)}">${sg(r.pnl)}</b>`, 'l head')}
       ${td('Qty', r.qty, 'num')}${td('Avg. price', pxs(r.symbol, r.avg), 'num')}${td('LTP', pxs(r.symbol, r.ltp), 'num')}${td((kind === 'MIS' ? 'Exposure' : 'Current value') + R, num(Math.abs(r.value)), 'num')}
       ${td('P&L' + R, sg(r.pnl), 'num hide-m ' + sgn(r.pnl))}${td('Return', sg(r.pnl_pct) + '%', 'num ' + sgn(r.pnl))}${td("Day's P&L" + R, sg(r.day_pnl), 'num ' + sgn(r.day_pnl))}
       ${td('', `<button class="mini b" data-a="buy" data-s="${esc(r.symbol)}" data-p="${r.product}">Buy</button> <button class="mini s" data-a="${kind === 'MIS' ? 'exit' : 'sell'}" data-s="${esc(r.symbol)}" data-p="${r.product}">${kind === 'MIS' ? 'Exit' : 'Sell'}</button>`, 'actions')}</tr>`; }).join('');
@@ -424,7 +434,7 @@ function fundTable(t, u) {
   return `<div class="ftable"><table><thead><tr><th></th>${t.periods.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${t.note ? `<p class="fnote">${esc(t.note)}</p>` : ''}`;
 }
 async function renderTabs() {
-  const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart & financials'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
+  const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart & financials'], ['fno', 'F&O'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
   const bar = $('#tabs'), sl = bar.scrollLeft;
   bar.innerHTML = T.map(([k, l, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="c">${c}</span>` : ''}</button>`).join('');
   bar.scrollLeft = sl;
@@ -443,9 +453,19 @@ async function renderTabs() {
       catch (e) { box.innerHTML = empty('⚠️', 'Could not load this', esc(e.message)); }
     }
   }
+  else if (tab === 'fno') {
+    if (box.dataset.static !== 'fno' || fno.dirty || Date.now() - (+box.dataset.at || 0) > 10000) {
+      const first = box.dataset.static !== 'fno' || fno.dirty; fno.dirty = false;
+      if (first) box.innerHTML = skeleton(6);
+      box.dataset.static = 'fno'; box.dataset.at = Date.now();
+      const keep = $('#chainwrap')?.scrollTop;
+      try { const html = await fnoView(); if (tab === 'fno') { box.innerHTML = html; wireFno(first ? null : keep); } }
+      catch (e) { if (tab === 'fno') { box.innerHTML = fnoControls() + empty('⚠️', 'Could not load the option chain', esc(e.message)); wireFno(); } }
+    }
+  }
   else if (tab === 'chart') { if (!$('#sc') || box.dataset.sel !== sel) { box.innerHTML = chartView(); box.dataset.sel = sel; drawStock(); loadFund(sel); } else chartPrice(); }
   if (tab !== 'chart') box.dataset.sel = '';
-  if (tab !== 'analytics' && tab !== 'leaderboard') box.dataset.static = '';
+  if (!['analytics', 'leaderboard', 'fno'].includes(tab)) box.dataset.static = '';
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.nav === document.body.dataset.mview));
 }
 function paint() { renderHeader(); renderStats(); renderWL(); return renderTabs(); }
@@ -466,7 +486,7 @@ async function refresh(first, quiet) {
   } catch (e) { if (first) throw e; console.error(e); }
   finally { busy = false; if (again) { again = false; refresh(); } }
 }
-const viewOf = t => ({orders: 'orders', leaderboard: 'leaderboard'}[t] || 'portfolio');
+const viewOf = t => ({orders: 'orders', leaderboard: 'leaderboard', fno: 'fno'}[t] || 'portfolio');
 async function setTab(t, anchor) {
   const bar = $('#tabs'), before = bar.getBoundingClientRect().top;
   const keep = () => { if (!anchor) return; const d = bar.getBoundingClientRect().top - before; if (Math.abs(d) > 1) window.scrollBy(0, d); };
@@ -491,20 +511,22 @@ function openSheet(s) {  // phone: tapping a watchlist stock opens this
     <div class="btnrow"><button class="go BUY" data-a="buy" data-s="${esc(s)}">Buy</button><button class="go SELL" data-a="sell" data-s="${esc(s)}">Sell</button></div>
     <div class="btnrow"><button data-a="chart" data-s="${esc(s)}">📈 Chart & financials</button><button data-a="rm" data-s="${esc(s)}" class="danger">Remove</button></div></div>`);
 }
-function openTicket(symbol, side, product) {
+function openTicket(symbol, side, product, px) {
   const q = D.quotes[symbol];
-  ticket = {symbol, side, product: isUS(symbol) ? 'CNC' : product || localStorage.product || 'CNC', type: 'MARKET', qty: 1, price: q ? q.price : '', trigger: ''};
+  const der = isDer(symbol);
+  if (!q && px) D.quotes[symbol] = {price: px, prev: px, chg: 0, chg_pct: 0, high: px, low: px};
+  ticket = {symbol, side, product: der ? 'NRML' : isUS(symbol) ? 'CNC' : product || localStorage.product || 'CNC', type: 'MARKET', qty: der ? lotOf(symbol) : 1, price: q ? q.price : px || '', trigger: ''};
   buildTicket(); $('#back').classList.add('on');
 }
 function buildTicket() {
-  const t = ticket, us = isUS(t.symbol), cs = us ? '$' : '₹', step = us ? '0.01' : '0.05';
+  const t = ticket, us = isUS(t.symbol), cs = us ? '$' : '₹', step = us ? '0.01' : '0.05', der = isDer(t.symbol), lot = lotOf(t.symbol);
   $('#modal').innerHTML = `
   <div class="mh ${t.side}"><div><div class="t">${t.side} · ${disp(t.symbol)} <span style="font-weight:400;font-size:12px">${exc(t.symbol)}</span></div><small id="tq">&nbsp;</small></div><button class="close" data-a="closem">×</button></div>
   <div class="mb">
    <div class="seg" id="sidesw"><button data-v="BUY" class="${t.side === 'BUY' ? 'on' : ''}">Buy</button><button data-v="SELL" class="${t.side === 'SELL' ? 'on' : ''}">Sell</button></div>
-   <div><label>Product</label><div class="seg" id="prodsw">${us ? '' : `<button data-v="MIS" class="${t.product === 'MIS' ? 'on' : ''}">Intraday · 5x</button>`}<button data-v="CNC" class="${t.product === 'CNC' ? 'on' : ''}">Delivery</button></div></div>
+   <div><label>Product</label><div class="seg" id="prodsw">${der ? '<button data-v="NRML" class="on">Carry forward (NRML)</button>' : `${us ? '' : `<button data-v="MIS" class="${t.product === 'MIS' ? 'on' : ''}">Intraday · 5x</button>`}<button data-v="CNC" class="${t.product === 'CNC' ? 'on' : ''}">Delivery</button>`}</div></div>
    <div><label>Order type</label><div class="seg" id="typesw">${['MARKET', 'LIMIT', 'SL', 'SL-M'].map(x => `<button data-v="${x}" class="${t.type === x ? 'on' : ''}">${x === 'MARKET' ? 'Market' : x === 'LIMIT' ? 'Limit' : x}</button>`).join('')}</div></div>
-   <div class="g2"><div><label>Quantity</label><input id="tqty" type="number" inputmode="numeric" min="1" step="1" value="${t.qty}"></div>
+   <div class="g2"><div><label>${der ? `Lots <span class="mut">(1 lot = ${lot}${us ? ' shares' : ''})</span>` : 'Quantity'}</label><input id="tqty" type="number" inputmode="numeric" min="1" step="1" value="${der ? t.qty / lot : t.qty}"></div>
    <div id="pwrap"><label>Price (${cs})</label><input id="tprice" type="number" inputmode="decimal" step="${step}" value="${t.price}"></div></div>
    <div id="trwrap"><label>Trigger price (${cs})</label><input id="ttrig" type="number" inputmode="decimal" step="${step}" value="${t.trigger}"></div>
    <div class="est"><div><span class="mut">Order value</span><span id="e1" class="num">…</span></div><div><span class="mut">Margin / cash required</span><span id="e2" class="num">…</span></div><div><span class="mut">Est. charges</span><span id="e3" class="num">…</span></div><div><span class="mut">Available</span><span id="e4" class="num">…</span></div></div>
@@ -513,24 +535,26 @@ function buildTicket() {
    <div class="mut" style="font-size:11.5px;margin-top:-6px" id="tnote"></div>
   </div>`;
   const ty = t.type; $('#pwrap').style.display = (ty === 'LIMIT' || ty === 'SL') ? 'block' : 'none'; $('#trwrap').style.display = (ty === 'SL' || ty === 'SL-M') ? 'block' : 'none';
-  $('#tnote').textContent = us ? 'US stock: delivery only, no short selling. You pay in rupees at the live dollar rate, plus a currency conversion fee; small US fees apply on sells.'
+  $('#tnote').textContent = der ? (us ? 'Real US option, priced by the market (delayed; US hours). 1 contract = 100 shares. You can buy and later sell or hold to expiry; writing (selling) US options isn\'t available. $0.65 per contract plus the currency conversion fee.'
+    : 'Simulated F&O: prices are worked out from the live index and India VIX (theoretical, not exchange prices). Positions stay open until you exit or they expire, when they are settled automatically. Buying an option costs the premium; futures and selling options block margin.')
+    : us ? 'US stock: delivery only, no short selling. You pay in rupees at the live dollar rate, plus a currency conversion fee; small US fees apply on sells.'
     : t.product === 'MIS' ? 'Intraday positions are squared off automatically at 3:15 PM IST. Shorting is allowed.' : 'Delivery: no shorting; you can only sell shares you hold. Includes STT and DP charges on sell.';
   const seg = (id, k, fn) => document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => { ticket[k] = b.dataset.v; if (fn) fn(); buildTicket(); });
   seg('sidesw', 'side'); seg('prodsw', 'product', () => { if (!us) localStorage.product = ticket.product; }); seg('typesw', 'type');
-  const rd = () => { ticket.qty = Math.floor(+$('#tqty').value) || 0; ticket.price = $('#tprice').value; ticket.trigger = $('#ttrig').value; estimate(); };
+  const rd = () => { ticket.qty = (Math.floor(+$('#tqty').value) || 0) * (der ? lot : 1); ticket.price = $('#tprice').value; ticket.trigger = $('#ttrig').value; estimate(); };
   ['#tqty', '#tprice', '#ttrig'].forEach(s => $(s).oninput = rd); $('#tgo').onclick = submit; updateTicketLive(); estimate();
 }
 function updateTicketLive() { const s = ticket && ticket.symbol, q = D && s && D.quotes[s]; if (q && $('#tq')) $('#tq').textContent = `LTP ${money(s, q.price)} · ${sg(q.chg)} (${sg(q.chg_pct)}%) · H ${pxs(s, q.high)} L ${pxs(s, q.low)}`; }
 let et;
 function estimate() {
   clearTimeout(et); et = setTimeout(async () => {
-    const t = ticket; if (!t) return; const q = D.quotes[t.symbol], p = (t.type === 'LIMIT' || t.type === 'SL') ? +t.price : (t.type === 'SL-M' ? +t.trigger : q && q.price);
+    const t = ticket; if (!t) return; const q = D.quotes[t.symbol], p = (t.type === 'LIMIT' || t.type === 'SL') ? +t.price : (t.type === 'SL-M' ? +t.trigger : (q && q.price) || +t.price);
     if (!p || t.qty <= 0) return;
     try {
       const e = await api(`/api/estimate?symbol=${encodeURIComponent(t.symbol)}&side=${t.side}&qty=${t.qty}&price=${p}&product=${t.product}`);
       if (!$('#e1')) return;
       $('#e1').textContent = e.value_usd != null ? `${usd(e.value_usd)} ≈ ${inr(e.value)}` : inr(e.value); $('#e2').textContent = inr(e.required); $('#e3').textContent = inr(e.charges); $('#e4').textContent = inr(e.available);
-      if (e.fx && $('#tnote')) $('#tnote').textContent = `US stock: delivery only, no short selling. You pay in rupees at the live rate of ₹${num(e.fx)} per $, plus a ${e.fx_fee_pct}% currency conversion fee; small US fees apply on sells.`;
+      if (e.fx && $('#tnote') && !isDer(t.symbol)) $('#tnote').textContent = `US stock: delivery only, no short selling. You pay in rupees at the live rate of ₹${num(e.fx)} per $, plus a ${e.fx_fee_pct}% currency conversion fee; small US fees apply on sells.`;
       $('#terr').textContent = e.required > e.available ? 'Insufficient funds for this order.' : '';
     } catch (x) {}
   }, 150);
@@ -541,8 +565,9 @@ async function submit() {
     const r = await post('/api/order', {symbol: t.symbol, side: t.side, qty: t.qty, product: t.product, type: t.type,
       limit_price: (t.type === 'LIMIT' || t.type === 'SL') ? +t.price : null, trigger_price: (t.type === 'SL' || t.type === 'SL-M') ? +t.trigger : null});
     if (r.status === 'REJECTED') { $('#terr').textContent = r.reason; btn.disabled = false; btn.textContent = `${t.side === 'BUY' ? 'Buy' : 'Sell'} ${bare(t.symbol)}`; return; }
-    toast(r.status === 'FILLED' ? `✅ ${t.side} ${t.qty} ${bare(t.symbol)} executed` : `Order placed (${r.reason || 'open'})`, r.status === 'FILLED' ? 'good' : '');
-    closeModal(); setTab(r.status === 'FILLED' ? (t.product === 'MIS' ? 'positions' : 'holdings') : 'orders'); refresh();
+    const what = isDer(t.symbol) ? `${t.qty / lotOf(t.symbol)} lot${t.qty / lotOf(t.symbol) > 1 ? 's' : ''} of ${bare(t.symbol)}` : `${t.qty} ${bare(t.symbol)}`;
+    toast(r.status === 'FILLED' ? `✅ ${t.side} ${what} executed` : `Order placed (${r.reason || 'open'})`, r.status === 'FILLED' ? 'good' : '');
+    closeModal(); setTab(r.status === 'FILLED' ? (t.product === 'CNC' ? 'holdings' : 'positions') : 'orders'); refresh();
   } catch (e) { $('#terr').textContent = e.message; btn.disabled = false; btn.textContent = `${t.side === 'BUY' ? 'Buy' : 'Sell'} ${bare(t.symbol)}`; }
 }
 async function openProfile() {
@@ -583,8 +608,9 @@ document.addEventListener('click', async e => {
   if (row && !a) { if (isMobile()) return openSheet(row.dataset.s); sel = row.dataset.s; renderWL(); return setTab('chart'); }
   if (!a) return; const act = a.dataset.a, s = a.dataset.s || (row && row.dataset.s);
   try {
-    if (act === 'buy') openTicket(s, 'BUY', a.dataset.p);
-    else if (act === 'sell') openTicket(s, 'SELL', a.dataset.p);
+    if (act === 'fnou') { fno.u = a.dataset.v; fno.exp = ''; fno.dirty = true; return renderTabs(); }
+    if (act === 'buy') openTicket(s, 'BUY', a.dataset.p, +a.dataset.px || 0);
+    else if (act === 'sell') openTicket(s, 'SELL', a.dataset.p, +a.dataset.px || 0);
     else if (act === 'idx') { sel = s; renderWL(); await setTab('chart'); $('#tabs').scrollIntoView({behavior: 'smooth', block: 'start'}); }
     else if (act === 'chart') { closeModal(); sel = s; renderWL(); await setTab('chart'); if (isMobile()) $('#tabs').scrollIntoView({behavior: 'smooth'}); }
     else if (act === 'rm') { closeModal(); await send('DELETE', '/api/watchlist/' + encodeURIComponent(s)); refresh(); }
@@ -627,3 +653,41 @@ if (sb) {
   if (location.hash.includes('type=recovery')) showAuth('newpass');
   else if (data.session) startApp(); else showAuth('login');
 } else if (localStorage.devEmail) startApp(); else showAuth('login');
+
+/* ---------- F&O: option chains ---------- */
+const fno = {u: 'NIFTY', exp: '', us: 'AAPL', dirty: false, data: null};
+function fnoControls(d) {
+  const usMode = !['NIFTY', 'BANKNIFTY'].includes(fno.u);
+  return `<div class="fnobar"><div class="seg">${[['NIFTY', 'NIFTY'], ['BANKNIFTY', 'BANK NIFTY'], ['US', 'US options']].map(([k, l]) =>
+      `<button data-a="fnou" data-v="${k === 'US' ? 'US:' + esc(fno.us) : k}" class="${(k === 'US' ? usMode : fno.u === k) ? 'on' : ''}">${l}</button>`).join('')}</div>
+    ${usMode ? `<form id="fnous" class="fnous"><input id="fnosym" value="${esc(fno.us)}" maxlength="6" autocapitalize="characters" placeholder="AAPL"><button>Load</button></form>` : ''}
+    ${d ? `<select id="fnoexp" aria-label="Expiry">${d.expiries.map(e => `<option value="${e}" ${e === d.expiry ? 'selected' : ''}>${fnoDate(e)}</option>`).join('')}</select>` : ''}</div>`;
+}
+const fnoDate = e => { const d = new Date(e + 'T00:00:00'); return d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: '2-digit', weekday: 'short'}); };
+async function fnoView() {
+  const d = fno.data = await api(`/api/chain?u=${encodeURIComponent(fno.u)}&exp=${encodeURIComponent(fno.exp)}`);
+  fno.exp = d.expiry;
+  const us = d.currency === 'USD', p = v => v == null ? '—' : us ? usd(v) : num(v), cs = us ? '$' : '';
+  const side = (c, itm, right) => c ? `<td class="cp ${itm ? 'itm' : ''}"><div class="cpx"><b class="num">${p(c.price)}</b>${c.chg ? `<small class="num ${sgn(c.chg)}">${sg(c.chg)}</small>` : ''}</div>
+      <div class="cbs"><button class="mini b" data-a="buy" data-s="${esc(c.symbol)}" data-p="NRML" data-px="${c.price}">B</button><button class="mini s" data-a="sell" data-s="${esc(c.symbol)}" data-p="NRML" data-px="${c.price}">S</button></div></td>`
+    : `<td class="cp ${itm ? 'itm' : ''}"><span class="mut">—</span></td>`;
+  const rows = d.rows.map(r => `<tr class="${r.strike === d.atm ? 'atm' : ''}">${side(r.CE, d.spot > r.strike)}<td class="k num">${cs}${num(r.strike, us && r.strike % 1 ? 1 : 0)}${r.CE?.iv || r.PE?.iv ? `<small>IV ${r.CE?.iv ?? r.PE?.iv}%</small>` : ''}</td>${side(r.PE, d.spot < r.strike)}</tr>`).join('');
+  const futs = (d.futures || []).map(f => `<div class="fut"><div><b>${esc(f.label)}</b><span class="num">${num(f.price)} <small class="${sgn(f.chg)}">${sg(f.chg)}</small></span></div>
+      <div><button class="mini b" data-a="buy" data-s="${esc(f.symbol)}" data-p="NRML" data-px="${f.price}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(f.symbol)}" data-p="NRML" data-px="${f.price}">Sell</button></div></div>`).join('');
+  const note = d.theoretical
+    ? `🧪 <b>Simulated prices.</b> There's no free live feed of NSE F&O prices, so these are worked out from the live ${esc(d.name)} and India VIX (${num(d.vix)}) with the Black-76 formula. They move, decay and react to volatility like real ones, but aren't exchange prices.`
+    : `🇺🇸 <b>Real US option prices</b> from Yahoo (delayed). Price is the bid/ask midpoint, or the last trade outside market hours. 1 contract = 100 shares; buying only.`;
+  return `${fnoControls(d)}
+    <div class="fnohead"><div><span class="mut">${esc(d.name)}</span> <b class="num">${us ? usd(d.spot) : num(d.spot)}</b></div><div><span class="mut">Lot</span> <b class="num">${d.lot}</b></div><div><span class="mut">ATM strike</span> <b class="num">${cs}${num(d.atm, 0)}</b></div></div>
+    <p class="fnonote">${note}</p>
+    ${futs ? `<h4 class="fsub">Futures</h4><div class="futs">${futs}</div>` : ''}
+    <h4 class="fsub">Options · expiry ${fnoDate(d.expiry)}</h4>
+    <div class="chainwrap" id="chainwrap"><table class="chain"><thead><tr><th>Calls (CE)</th><th>Strike</th><th>Puts (PE)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function wireFno(scrollTop) {
+  const ex = $('#fnoexp'); if (ex) ex.onchange = () => { fno.exp = ex.value; fno.dirty = true; renderTabs(); };
+  const f = $('#fnous'); if (f) f.onsubmit = e => { e.preventDefault(); const v = $('#fnosym').value.trim().toUpperCase(); if (!v) return; fno.us = v; fno.u = 'US:' + v; fno.exp = ''; fno.dirty = true; renderTabs(); };
+  const w = $('#chainwrap'); if (!w) return;
+  if (scrollTop != null) w.scrollTop = scrollTop;
+  else { const a = w.querySelector('tr.atm'); if (a) w.scrollTop = a.offsetTop - w.clientHeight / 2 + a.offsetHeight / 2; }
+}

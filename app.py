@@ -14,6 +14,7 @@ from engine import Engine, Rejected, IST, market_open, today_ist
 from symbols import search as sym_search, name_of
 import fundamentals as fund
 from data import INDICES
+import derivs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -35,6 +36,7 @@ def worker():
             now = time.time()
             eng.match_open_orders()
             eng.squareoff()
+            if now - last["expiry"] >= 60: eng.settle_expired(); last["expiry"] = now
             if now - last["value"] >= 60:
                 kind = "I" if eng.any_open() and now - last["snap"] >= 300 else None
                 if not market_open() and datetime.now(IST).hour >= 16 and daily_done != today_ist():
@@ -77,6 +79,7 @@ def user(request: Request):
 
 def check_symbol(s):
     if (s or "").upper() in INDICES: return s.upper()           # NIFTY 50, SENSEX...: chart and quote only
+    if derivs.parse(s or ""): return s.upper()                   # futures and options contracts
     if not SYMBOL_RE.match(s or ""): raise HTTPException(400, "Invalid symbol")
     return s.upper()
 
@@ -139,7 +142,7 @@ def history(symbol: str, range: str = "1D", u=Depends(user)):
 def fundamentals(symbol: str, u=Depends(user)):
     limit(("q", u["id"]), 60)
     s = check_symbol(symbol)
-    if s in INDICES: raise HTTPException(400, "Indices have no company financials")
+    if s in INDICES or derivs.is_deriv(s): raise HTTPException(400, "Indices and contracts have no company financials")
     try: price = eng.p.quote(s)["price"]
     except Exception: price = None
     try: out = fund.get(s, price)
@@ -147,11 +150,40 @@ def fundamentals(symbol: str, u=Depends(user)):
     except Exception: raise HTTPException(503, "Couldn't load financials right now. Try again in a minute.")
     out["name"] = name_of(to_yahoo(s))
     return out
+@app.get("/api/chain")
+def option_chain(u: str, exp: str = "", user=Depends(user)):
+    """Option chain. Indian indices (NIFTY, BANKNIFTY) are simulated; US stocks (US:AAPL) come from Yahoo."""
+    limit(("q", user["id"]), 60)
+    und = u.strip().upper()
+    if und in derivs.UNDERLYINGS:
+        ex = derivs.expiries(und); opts = ex["options"]
+        e = next((d for d in opts if d.isoformat() == exp), opts[0])
+        q = eng.p.quotes({derivs.UNDERLYINGS[und]["index"], derivs.VIX})
+        c = derivs.chain(und, e, q)
+        if not c: raise HTTPException(503, "Couldn't get the index price right now")
+        futs = []
+        for d in ex["futures"]:
+            fs = derivs.fo_symbol(und, d); fq = eng.p.quote(fs)
+            futs.append({"symbol": fs, "label": derivs.label(fs), "price": fq["price"], "chg": round(fq["price"] - fq["prev_close"], 2)})
+        vix = q.get(derivs.VIX)
+        return {**c, "expiries": [d.isoformat() for d in opts], "futures": futs, "vix": vix["price"] if vix else None}
+    m = re.fullmatch(r"(?:US:)?([A-Z]{1,6})(?:\.US)?", und)
+    if not m: raise HTTPException(400, "Choose NIFTY, BANKNIFTY or a US stock like US:AAPL")
+    sym = m.group(1)
+    try:
+        exps = derivs.us_expiries(sym)
+        if not exps: raise HTTPException(404, f"No listed options for {sym}")
+        e = exp if exp in exps else exps[0]
+        spot = eng.p.quote(sym + ".US")["price"]
+        c = derivs.us_chain(sym, e, spot)
+    except HTTPException: raise
+    except Exception: raise HTTPException(503, "Couldn't load the option chain right now. Try again in a minute.")
+    return {**c, "expiries": exps[:16], "futures": []}
 @app.get("/api/search")
 def search(q: str, u=Depends(user)): return sym_search(q[:30], online=os.getenv("MOCK") != "1")
 @app.get("/api/estimate")
 def estimate(symbol: str, side: str, qty: int, price: float, product: str, u=Depends(user)):
-    if side.upper() not in ("BUY", "SELL") or product.upper() not in ("CNC", "MIS") or not (0 < qty <= 1_000_000) or not (0 < price <= 1e7):
+    if side.upper() not in ("BUY", "SELL") or product.upper() not in ("CNC", "MIS", "NRML") or not (0 < qty <= 1_000_000) or not (0 < price <= 1e7):
         raise HTTPException(400, "Bad estimate request")
     return eng.estimate(u["id"], check_symbol(symbol), side, qty, price, product)
 @app.post("/api/order")

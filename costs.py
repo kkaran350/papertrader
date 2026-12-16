@@ -22,3 +22,24 @@ def us_charges(side: str, value_usd: float, qty: int, fx: float) -> float:
     """Rupees. No brokerage; US regulatory fees on sells; a currency conversion fee both ways."""
     reg = SEC_FEE * value_usd + min(TAF_PER_SHARE * qty, TAF_MAX) if side == "SELL" else 0.0
     return round((reg + US_FX_FEE * value_usd) * fx, 2)
+
+# ---------- futures and options ----------
+def fo_charges(side: str, value: float, kind: str) -> float:
+    """Indian index F&O (rupees). value is premium x quantity for options, price x quantity for futures.
+    ₹20 per order; STT on sells (0.1% of premium for options, 0.02% for futures); NSE transaction charge;
+    SEBI fee; stamp duty on buys; GST on brokerage and fees."""
+    opt = kind == "OPT"
+    brokerage = min(20.0, 0.0003 * value) if not opt else 20.0
+    stt = (0.001 if opt else 0.0002) * value if side == "SELL" else 0.0
+    txn = (0.0003503 if opt else 0.0000173) * value
+    sebi = 0.000001 * value
+    stamp = (0.00003 if opt else 0.00002) * value if side == "BUY" else 0.0
+    gst = 0.18 * (brokerage + txn + sebi)
+    return round(brokerage + stt + txn + sebi + stamp + gst, 2)
+
+US_OPTION_FEE = 0.65                                  # dollars per contract, a typical US broker's fee
+
+def us_option_charges(side: str, value_usd: float, contracts: int, fx: float) -> float:
+    """Rupees: per-contract fee, regulatory fees on sells, and the currency conversion fee."""
+    reg = SEC_FEE * value_usd + 0.00279 * contracts if side == "SELL" else 0.0     # SEC fee + FINRA TAF on options
+    return round((US_OPTION_FEE * contracts + reg + US_FX_FEE * value_usd) * fx, 2)
