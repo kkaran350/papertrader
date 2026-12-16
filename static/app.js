@@ -59,7 +59,22 @@ function loading(on) {
 }
 
 /* app files are kept in the browser by a service worker, so the next visit opens instantly */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+/* After a deploy the cached old page opens first while the new version downloads in the background. When the new
+   version takes over, reload straight away if the page has only just opened, else offer a one-tap reload. */
+if ('serviceWorker' in navigator) {
+  const T0 = Date.now(), hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    const check = () => reg.update().catch(() => {});
+    setInterval(check, 30 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadSW) return;                                   // first visit: nothing old to replace
+    if (Date.now() - T0 < 20e3) return location.reload();
+    const b = document.createElement('div'); b.className = 'toast upd'; b.textContent = '✨ A new version is ready. Tap to reload.';
+    b.onclick = () => location.reload(); $('#toasts').append(b);
+  });
+}
 
 /* ---------- auth ---------- */
 let cfg;
