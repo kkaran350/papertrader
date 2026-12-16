@@ -5,7 +5,9 @@ const num = (n, d = 2, loc = 'en-IN') => (Math.abs(n) < 0.5 / 10 ** d ? 0 : Numb
 const inr = (n, d = 2) => (n <= -0.5 / 10 ** d ? '-' : '') + '₹' + num(Math.abs(n), d);
 const sgn = n => n > 0 ? 'up' : n < 0 ? 'dn' : '';
 const sg = (n, d = 2) => (n >= 0.5 / 10 ** d ? '+' : '') + num(n, d);
-const bare = s => s.replace(/\.(NS|BO|US)$/, ''), disp = s => esc(bare(s)), exc = s => s.endsWith('.BO') ? 'BSE' : s.endsWith('.US') ? 'US' : 'NSE';
+const isIdx = s => /^\^|=X$/.test(s || '');                       // an index or the dollar rate: chart only, no trading
+const bare = s => s.replace(/\.(NS|BO|US)$/, ''), disp = s => isIdx(s) ? esc(D?.indices?.[s]?.name || s) : esc(bare(s)),
+  exc = s => isIdx(s) ? 'INDEX' : s.endsWith('.BO') ? 'BSE' : s.endsWith('.US') ? 'US' : 'NSE';
 /* US stocks are priced in dollars; everything in your account (cash, values, P&L) stays in rupees */
 const isUS = s => !!s && s.endsWith('.US');
 const usd = (n, d = 2) => (n <= -0.5 / 10 ** d ? '-' : '') + '$' + num(Math.abs(n), d, 'en-US');
@@ -260,7 +262,7 @@ function renderHeader() {
   // the market that's trading goes first; the dollar rate always last
   const rank = k => k === FXSYM ? 2 : US_IDX.includes(k) === (usO && !inO) ? 0 : 1;
   $('#idx').innerHTML = Object.entries(D.indices).sort((a, b) => rank(a[0]) - rank(b[0]))
-    .map(([k, i]) => `<div class="num"><b>${esc(i.name)}</b>${k === FXSYM ? '₹' + num(i.price) : num(i.price)} <span class="${sgn(i.chg)}">${sg(i.chg_pct)}%</span></div>`).join('');
+    .map(([k, i]) => `<div class="num" data-a="idx" data-s="${esc(k)}" role="button" tabindex="0" title="Open ${esc(i.name)} chart"><b>${esc(i.name)}</b>${k === FXSYM ? '₹' + num(i.price) : num(i.price)} <span class="${sgn(i.chg)}">${sg(i.chg_pct)}%</span></div>`).join('');
   $('#banner').innerHTML = inO || usO ? '' : `<div class="banner">🕘 <b>Markets are closed.</b> NSE/BSE opens ${when(m.IN.next)}, US opens ${when(m.US.next)} (IST). Orders you place now wait for their market to open.</div>`;
 }
 function renderStats() {
@@ -341,10 +343,10 @@ async function leaderboardView() {
 const chartView = () => `<div id="stk">${stockView()}</div><section class="fund" id="fund"></section>`;
 function stockView() {
   return `<div style="padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div><b style="font-size:18px" id="cs"></b> <span class="exch" id="cx"></span><div class="mut" id="cn" style="font-size:12.5px"></div><div class="num" style="font-size:24px;font-weight:720;letter-spacing:-.4px" id="cp"></div></div>
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ranges">${['1D', '5D', '1M', '6M', '1Y'].map(r => `<button data-a="range" data-r="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('')}</div><button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button></div></div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ranges">${['1D', '5D', '1M', '6M', '1Y'].map(r => `<button data-a="range" data-r="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('')}</div>${isIdx(sel) ? '' : `<button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button>`}</div></div>
   <div class="chartwrap" id="cwrap"><canvas id="sc" height="${isMobile() ? 240 : 320}"></canvas></div></div>`;
 }
-function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTML = q ? `${money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
+function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTML = q ? `${isIdx(sel) ? (sel === FXSYM ? '₹' : '') + num(q.price) : money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
 async function drawStock() {
   if (!sel || !$('#cs')) return; $('#cs').innerHTML = disp(sel); $('#cx').textContent = exc(sel); $('#cn').textContent = fundCache[sel]?.d?.name || ''; chartPrice();
   const wrap = $('#cwrap'); wrap.classList.add('loading');
@@ -357,7 +359,7 @@ async function drawStock() {
   }
   wrap.classList.remove('loading');
   const cv = $('#sc'); if (!cv) return;
-  lineChart(cv, h.map(p => [p.t, p.c]), {fmt: v => money(s, v), timefmt: ['1D', '5D'].includes(r) ? tf : tfd,
+  lineChart(cv, h.map(p => [p.t, p.c]), {fmt: v => isIdx(s) ? num(v) : money(s, v), timefmt: ['1D', '5D'].includes(r) ? tf : tfd,
     empty: 'Chart unavailable right now. Tap a range to try again.'});
   if (h.length >= 2) hover(cv);
 }
@@ -375,6 +377,7 @@ function fval(v, f, d = 0, u) {
     : f === 'mcap' ? (us ? '$' + compact(v, u) : '₹' + compact(v) + ' Cr') : n(v, d);
 }
 async function loadFund(s) {
+  if (isIdx(s)) { if ($('#fund')) $('#fund').innerHTML = ''; if ($('#cn')) $('#cn').textContent = s === FXSYM ? 'Rupees per US dollar' : 'Market index'; return; }
   const c = fundCache[s];
   if (c && Date.now() - c.t < (c.err ? 60e3 : 15 * 60e3)) return paintFund(s);
   if ($('#fund')) $('#fund').innerHTML = fundShell(`<div class="fskel">${skeleton(4)}${skeleton(4)}</div>`);
@@ -582,6 +585,7 @@ document.addEventListener('click', async e => {
   try {
     if (act === 'buy') openTicket(s, 'BUY', a.dataset.p);
     else if (act === 'sell') openTicket(s, 'SELL', a.dataset.p);
+    else if (act === 'idx') { sel = s; renderWL(); await setTab('chart'); $('#tabs').scrollIntoView({behavior: 'smooth', block: 'start'}); }
     else if (act === 'chart') { closeModal(); sel = s; renderWL(); await setTab('chart'); if (isMobile()) $('#tabs').scrollIntoView({behavior: 'smooth'}); }
     else if (act === 'rm') { closeModal(); await send('DELETE', '/api/watchlist/' + encodeURIComponent(s)); refresh(); }
     else if (act === 'cancel') { await send('DELETE', '/api/order/' + a.dataset.id); toast('Order canceled'); refresh(); }
@@ -603,7 +607,7 @@ $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(async () => {
   const rs = await api('/api/search?q=' + encodeURIComponent(v));
   if (v !== $('#q').value.trim()) return;   // a newer search is on its way
   const btn = (ex, s) => `<button class="xb" data-a="add" data-s="${ex}:${esc(s)}">+ ${ex}</button>`;
-  const tag = r => r.sme ? '<span class="sme">SME</span>' : r.us && r.exchange ? `<span class="sme us">${r.etf ? 'ETF' : esc(r.exchange)}</span>` : '';
+  const tag = r => r.sme ? '<span class="sme">SME</span>' : r.etf && !r.us ? '<span class="sme">ETF</span>' : r.us && r.exchange ? `<span class="sme us">${r.etf ? 'ETF' : esc(r.exchange)}</span>` : '';
   const item = r => `<div class="r"><div><b>${esc(r.symbol)}</b>${tag(r)}<small>${esc(r.name)}</small></div><div class="xbs">${r.nse ? btn('NSE', r.symbol) : ''}${r.bse ? btn('BSE', r.symbol) : ''}${r.us ? btn('US', r.symbol) : ''}</div></div>`;
   const typed = /^[A-Za-z0-9&-]{1,20}$/.test(v) ? v.toUpperCase() : '';   // offer "add by ticker" only for ticker-like input
   box.innerHTML = rs.map(item).join('') + (typed && !rs.some(r => r.symbol === typed) ? item({symbol: typed, name: rs.length ? 'Add by exact ticker' : 'No match in the stock list. Add by exact ticker', nse: true, bse: true, us: true}) : '');

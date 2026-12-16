@@ -29,6 +29,7 @@ header{display:flex;align-items:center;gap:18px;padding:0 20px;height:60px;backg
 .logo small{font-weight:500;color:var(--muted);font-size:12px}
 .idx{display:flex;gap:8px;flex:1;overflow-x:auto;scrollbar-width:none}.idx::-webkit-scrollbar{display:none}
 .idx div{white-space:nowrap;background:var(--panel2);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:12.5px}.idx b{font-weight:650;margin-right:6px}
+.idx div{cursor:pointer;transition:border-color .15s}.idx div:hover{border-color:var(--accent)}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:99px;font-size:12px;font-weight:650;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}.open .dot{background:var(--up);animation:pulse 1.8s infinite}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--up) 55%,transparent)}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}

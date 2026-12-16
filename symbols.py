@@ -15,7 +15,8 @@ POPULAR = """RELIANCE TCS HDFCBANK INFY ICICIBANK SBIN ITC BHARTIARTL LT KOTAKBA
 BAJFINANCE BAJAJFINSV MARUTI SUNPHARMA TITAN ASIANPAINT NTPC POWERGRID ONGC COALINDIA TMPV TMCV TATASTEEL
 JSWSTEEL HCLTECH WIPRO TECHM ULTRACEMCO NESTLEIND M&M ADANIENT ADANIPORTS BAJAJ-AUTO EICHERMOT HEROMOTOCO
 DRREDDY CIPLA DIVISLAB BRITANNIA GRASIM HINDALCO INDUSINDBK APOLLOHOSP SBILIFE HDFCLIFE BPCL TATACONSUM
-ETERNAL PAYTM IRCTC YESBANK IDEA SUZLON HAL BEL VEDL PNB BANKBARODA DMART PIDILITIND""".split()
+ETERNAL PAYTM IRCTC YESBANK IDEA SUZLON HAL BEL VEDL PNB BANKBARODA DMART PIDILITIND
+NIFTYBEES GOLDBEES BANKBEES JUNIORBEES SILVERBEES MON100 MAFANG ITBEES CPSEETF SETFNIF50 LIQUIDBEES""".split()
 RANK = {s: i for i, s in enumerate(POPULAR)}
 POPULAR_US = """AAPL MSFT NVDA GOOGL AMZN META TSLA BRK-B AVGO JPM V MA NFLX AMD INTC ORCL CRM ADBE KO PEP WMT COST
 DIS NKE MCD BA JNJ PFE UNH XOM CVX BAC WFC GS MS UBER ABNB PLTR SHOP PYPL QCOM TXN IBM CSCO MU ASML TSM BABA
@@ -40,11 +41,14 @@ def _load():
         for r in csv.DictReader(f):
             sym = r["symbol"].strip().upper()
             if not TICKER.match(sym): continue
-            name = _clean(r["name"]); sme = r["series"].strip().upper() in SME_SERIES
+            name = _clean(r["name"]); series = r["series"].strip().upper(); sme = series in SME_SERIES
             tsym = sym + "-SM" if sme and not sym.endswith("-SM") else sym     # the ticker we trade it under
-            out.append((tsym, name, sme, _norm(name), sym))
+            if series == "ETF": ETFS.add(tsym)
+            # ETFs can be found as "index fund" too
+            out.append((tsym, name, sme, _norm(name + (" ETF INDEX FUND" if series == "ETF" else "")), sym))
     return out
 
+ETFS = set()                             # NSE ETFs and index funds (series ETF in symbols_nse.csv)
 STOCKS = _load()
 BY_SYM = {sym: (sym, name, sme) for sym, name, sme, _, _ in STOCKS}
 
@@ -70,7 +74,8 @@ def name_of(symbol):
 
 def _entry(sym, name, sme):
     # Main-board NSE companies are nearly always on BSE too, under the same ticker on Yahoo.
-    return {"symbol": sym, "name": name, "nse": True, "bse": not sme, "sme": sme}
+    etf = sym in ETFS                    # ETFs: their BSE tickers usually differ, so offer NSE only
+    return {"symbol": sym, "name": name, "nse": True, "bse": not sme and not etf, "sme": sme, "etf": etf}
 
 def _score(qs, qn, sym, nn, base=None):
     if qs in (sym, base): return 0
@@ -86,7 +91,7 @@ def local(q, limit=10):
     hits = []
     for sym, name, sme, nn, base in STOCKS:
         score = _score(qs, qn, sym, nn, base)
-        if score is not None: hits.append((score, RANK.get(sym, 999), 0, sme, len(sym), sym, lambda a=(sym, name, sme): _entry(*a)))
+        if score is not None: hits.append((score, RANK.get(sym, 999), 0, sme or sym in ETFS, len(sym), sym, lambda a=(sym, name, sme): _entry(*a)))
     for sym, name, exch, etf, nn in US_STOCKS:
         score = _score(qs, qn, sym, nn)
         if score is not None: hits.append((score, US_RANK.get(sym, 999), 1, etf, len(sym), sym, lambda a=(sym, name, exch, etf): _us_entry(*a)))
