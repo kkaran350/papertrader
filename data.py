@@ -81,8 +81,20 @@ class YahooProvider(Provider):
                 "high": g("day_high", price), "low": g("day_low", price), "ts": time.time()}
 
     def _fetch(self, ys):
-        """Fresh prices for these symbols (ours, e.g. AAPL.US), stored in the cache. Missing ones are left out."""
-        ys, got = list(ys), {}
+        """Fresh prices for these symbols (ours, e.g. AAPL.US), stored in the cache. Missing ones are left out.
+        Yahoo's BSE prices are about 15 minutes late, so a BSE listing whose company is also on NSE is
+        given the live NSE price (see _bse_live)."""
+        ys = list(ys)
+        twins = {s: nse_twin(s) for s in ys if s.endswith(".BO")}
+        twins = {b: n for b, n in twins.items() if n}
+        got = self._fetch_raw(ys + [n for n in twins.values() if n not in ys])
+        for s in ys:
+            if s.endswith(".BO") and s in got: got[s] = _bse_live(got[s], got.get(twins.get(s)))
+        with self.lock: self.cache.update(got)
+        return got
+
+    def _fetch_raw(self, ys):
+        got = {}
         for i in range(0, len(ys), 20):
             chunk = {yahoo_symbol(s): s for s in ys[i:i + 20]}
             try: res = self._spark(list(chunk))
@@ -93,7 +105,6 @@ class YahooProvider(Provider):
                     except Exception: pass
             for y, q in res.items():
                 if y in chunk: got[chunk[y]] = {**q, "symbol": chunk[y]}
-        with self.lock: self.cache.update(got)
         return got
 
     def _refresh_later(self, ys):
@@ -157,6 +168,20 @@ def _bar(ix, r):
     if not math.isfinite(c): return None
     v = float(r.Volume); ok = lambda x: x if math.isfinite(x) else c
     return {"t": int(ix.timestamp()), "o": ok(o), "h": ok(h), "l": ok(l), "c": c, "v": int(v) if math.isfinite(v) else 0}
+
+def nse_twin(sym):
+    """'TCS.BO' -> 'TCS.NS' when the same ticker is a main-board NSE stock, else None."""
+    if not sym.endswith(".BO"): return None
+    from symbols import BY_SYM
+    e = BY_SYM.get(sym[:-3])
+    return sym[:-3] + ".NS" if e and not e[2] else None
+
+def _bse_live(bse, nse, band=0.03):
+    """The BSE quote, switched to the live NSE price when the two agree (same company, same ticker).
+    If they differ by more than 3% the tickers may belong to different companies, so keep BSE's own."""
+    if nse and bse.get("price") and abs(nse["price"] / bse["price"] - 1) <= band:
+        return {**nse, "symbol": bse["symbol"], "src": "NSE"}
+    return {**bse, "delayed": True}
 
 class MockProvider(Provider):
     """Random-walk prices for offline testing (MOCK=1)."""

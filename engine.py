@@ -368,7 +368,7 @@ class Engine:
         Q = self.p.quotes(want)
         qd = {s: {"price": round(q["price"], 2), "prev": round(q["prev_close"], 2), "open": round(q.get("open") or q["price"], 2), "w52_high": q.get("w52_high"), "w52_low": q.get("w52_low"),
                   "high": round(q.get("high") or q["price"], 2), "low": round(q.get("low") or q["price"], 2),
-                  "chg": round(q["price"] - q["prev_close"], 2),
+                  "chg": round(q["price"] - q["prev_close"], 2), "src": q.get("src"), "delayed": bool(q.get("delayed")),
                   "chg_pct": round((q["price"] / q["prev_close"] - 1) * 100, 2) if q["prev_close"] else 0} for s, q in Q.items()}
         positions, holdings = [], []
         hold_val = hold_cost = mis_margin = mis_unreal = day_pnl = 0.0

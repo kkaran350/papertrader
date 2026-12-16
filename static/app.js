@@ -282,6 +282,9 @@ function renderWL() {
   box.querySelectorAll('.row').forEach(r => {
     const s = r.dataset.s, q = D.quotes[s]; r.classList.toggle('sel', s === sel); if (!q) return;
     r.querySelector('.p').textContent = pxs(s, q.price);
+    const ex = r.querySelector('.exch'), lbl = exc(s) + (q.delayed ? ' · 15m' : '');
+    if (ex.textContent !== lbl) ex.textContent = lbl;
+    ex.title = q.src === 'NSE' ? 'Live price from NSE (BSE prices are 15 min late)' : q.delayed ? 'BSE price, about 15 minutes late' : '';
     const cc = r.querySelector('.c'); cc.textContent = `${sg(q.chg)} (${sg(q.chg_pct)}%)`; cc.className = 'c ' + sgn(q.chg);
     if (prevPx[s] && prevPx[s] !== q.price) { r.classList.remove('flash-up', 'flash-dn'); void r.offsetWidth; r.classList.add(q.price > prevPx[s] ? 'flash-up' : 'flash-dn'); }
     prevPx[s] = q.price;
@@ -341,7 +344,7 @@ function stockView() {
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ranges">${['1D', '5D', '1M', '6M', '1Y'].map(r => `<button data-a="range" data-r="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('')}</div><button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button></div></div>
   <div class="chartwrap" id="cwrap"><canvas id="sc" height="${isMobile() ? 240 : 320}"></canvas></div></div>`;
 }
-function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTML = q ? `${money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>` : ''; }
+function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTML = q ? `${money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
 async function drawStock() {
   if (!sel || !$('#cs')) return; $('#cs').innerHTML = disp(sel); $('#cx').textContent = exc(sel); $('#cn').textContent = fundCache[sel]?.d?.name || ''; chartPrice();
   const wrap = $('#cwrap'); wrap.classList.add('loading');
