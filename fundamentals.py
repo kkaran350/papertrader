@@ -1,6 +1,7 @@
 """Company financials and simple checks, shown under a stock's chart.
 
 Figures come from Yahoo Finance through yfinance (unofficial, can be incomplete or late). Indian
+companies Yahoo has nothing for (mostly SME stocks) are read from Screener.in instead (screener.py). Indian
 companies are shown in rupees crore, US-listed ones in dollars million. Yahoo has about 5 years of yearly statements and 5 quarters of results;
 SME companies usually have none. Statements are cached for 12 hours. Ratios that use the share
 price (market cap, P/E, P/B, dividend yield) are worked out on every request from the live price.
@@ -14,6 +15,7 @@ from datetime import date
 CR = 1e7                                  # rupees in a crore
 UNITS = {"INR": {"div": CR, "sym": "₹", "label": "₹ crore"}, "USD": {"div": 1e6, "sym": "$", "label": "$ million"}}
 TTL, FAIL_TTL, MAX_CACHE = 12 * 3600, 600, 500
+SCREENER_TTL = 24 * 3600                  # Screener pages are kept a full day
 
 class NoData(Exception):
     pass
@@ -94,16 +96,24 @@ def mock_raw(ysym):
 # ---------- cache ----------
 _cache, _locks, _lock = {}, {}, threading.Lock()
 
+def _fresh(c):
+    ttl = (SCREENER_TTL if c[1].get("source") == "Screener.in" else TTL) if c[1] else FAIL_TTL
+    return time.time() - c[0] < ttl
+
 def raw_for(ysym, target="INR"):
     with _lock:
         c = _cache.get(ysym); lk = _locks.setdefault(ysym, threading.Lock())
-    if c and time.time() - c[0] < (TTL if c[1] else FAIL_TTL): return c[1]
+    if c and _fresh(c): return c[1]
     with lk:                              # one fetch per stock even if many people open it at once
         with _lock: c = _cache.get(ysym)
-        if c and time.time() - c[0] < (TTL if c[1] else FAIL_TTL): return c[1]
-        from data import yahoo_symbol
+        if c and _fresh(c): return c[1]
+        from data import yahoo_symbol, is_us
         raw = mock_raw(ysym) if os.getenv("MOCK") == "1" else yahoo_raw(yahoo_symbol(ysym), target)
         if not any(raw[k]["periods"] for k in ("annual", "quarterly", "balance", "cashflow")): raw = None
+        if raw is None and not is_us(ysym) and os.getenv("MOCK") != "1":
+            try:
+                import screener; raw = screener.raw(ysym)
+            except Exception: raw = None
         with _lock:
             if len(_cache) >= MAX_CACHE: _cache.pop(min(_cache, key=lambda k: _cache[k][0]))
             _cache[ysym] = (time.time(), raw)
@@ -269,6 +279,7 @@ def build(raw, price, cur="INR", adr=False):
     # ---- growth ----
     s_cagr, s_yrs = _cagr(A, sales)
     p_cagr, p_yrs = _cagr(A, ni)
+    src = raw.get("source", "Yahoo"); half = bool(raw.get("half_yearly")); qw = "half-year" if half else "quarter"
     q_sales, q_profit, q_prev_profit = _yoy(Q, *SALES), None, None
     qn = _row(Q, *NI); j = _year_ago(Q)
     if j is not None and qn[-1] is not None and qn[j] is not None:
@@ -339,9 +350,9 @@ def build(raw, price, cur="INR", adr=False):
         if o[0] is not None and o[-1] is not None and o[-1] < o[0] - 3: cons.append(f"Operating margin fell from {o[0]:.0f}% to {o[-1]:.0f}%")
     if div_y and ni_y and ni_y > 0 and div_y / ni_y >= .25: pros.append(f"Pays out {div_y / ni_y * 100:.0f}% of profit as dividends")
     if q_profit is not None and q_prev_profit and q_prev_profit > 0:
-        if q_profit >= 15: pros.append(f"Latest quarter profit up {q_profit:.0f}% on a year ago")
-        elif q_profit <= -15: cons.append(f"Latest quarter profit down {abs(q_profit):.0f}% on a year ago")
-    if q_sales is not None and q_sales <= -10: cons.append(f"Latest quarter {word.lower()} down {abs(q_sales):.0f}% on a year ago")
+        if q_profit >= 15: pros.append(f"Latest {qw} profit up {q_profit:.0f}% on a year ago")
+        elif q_profit <= -15: cons.append(f"Latest {qw} profit down {abs(q_profit):.0f}% on a year ago")
+    if q_sales is not None and q_sales <= -10: cons.append(f"Latest {qw} {word.lower()} down {abs(q_sales):.0f}% on a year ago")
     one = _last(_row(A, "Total Unusual Items")); pbt_y = _last(_row(A, "Pretax Income"))
     if one and pbt_y and abs(one) > .2 * abs(pbt_y) and abs(one) >= DIV:
         cons.append(f"Last year's profit includes one-off {'gains' if one > 0 else 'losses'} of {big(abs(one))}")
@@ -350,13 +361,14 @@ def build(raw, price, cur="INR", adr=False):
               "cf": _table(C, cf_rows, DIV)}
     for key, st, stale in (("quarterly", Q, 200), ("pl", A, 550)):
         p = st["periods"]; notes = []
-        if p and (date.today() - _d(p[-1])).days > stale: notes.append(f"Yahoo's latest figures for this company are from {_label(p[-1])}.")
-        if key == "quarterly" and any((_d(b) - _d(a)).days > 100 for a, b in zip(p, p[1:])): notes.append("Some quarters are missing from Yahoo's data.")
+        if p and (date.today() - _d(p[-1])).days > stale: notes.append(f"{src}'s latest figures for this company are from {_label(p[-1])}.")
+        if key == "quarterly" and not half and any((_d(b) - _d(a)).days > 100 for a, b in zip(p, p[1:])): notes.append(f"Some quarters are missing from {src}'s data.")
         if notes: tables[key]["note"] = " ".join(notes)
+    if half: tables["quarterly"]["title"] = "Half-yearly"
     conv = raw.get("converted")
-    return {"kind": "financial" if fin else "company", "price": price, "unit": {"cur": cur, "sym": SYM, "label": U["label"]},
+    return {"source": src, "half_yearly": half, "kind": "financial" if fin else "company", "price": price, "unit": {"cur": cur, "sym": SYM, "label": U["label"]},
             "note": f"This company reports to Yahoo in {conv['from']}. Amounts are converted at today's rate of {SYM}{conv['rate']:,.{2 if conv['rate'] >= 1 else 4}f} per {conv['from']}." if conv else None,
-            "as_of": _label(ly) if ly else None, "latest_quarter": _label(Q["periods"][-1]) if Q["periods"] else None,
+            "as_of": _label(ly) if ly else None, "latest_quarter": _label(Q["periods"][-1]) if Q["periods"] else None, "latest_label": f"latest {qw}",
             "ratios": ratios, "score": score, "pros": pros[:5], "cons": cons[:5],
             "growth": {"sales_cagr": _r(s_cagr), "profit_cagr": _r(p_cagr), "years": s_yrs, "q_sales_yoy": _r(q_sales), "q_profit_yoy": _r(q_profit)},
             "charts": {"labels": [_short(p) for p in A["periods"]], "sales": [cr(v) for v in sales], "profit": [cr(v) for v in ni]},

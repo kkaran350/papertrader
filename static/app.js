@@ -389,11 +389,11 @@ function paintFund(s) {
   if (on && on.offsetLeft + on.offsetWidth > seg.clientWidth) seg.scrollLeft = on.offsetLeft - 8;
 }
 function fundShell(body, f, bare) {
-  const sub = f ? `Figures in ${esc(f.unit?.label || '₹ crore')}${f.as_of ? ' · latest year ' + f.as_of : ''}${f.latest_quarter ? ' · latest quarter ' + f.latest_quarter : ''}` : 'Loading company figures…';
+  const sub = f ? `Figures in ${esc(f.unit?.label || '₹ crore')}${f.as_of ? ' · latest year ' + f.as_of : ''}${f.latest_quarter ? ' · ' + (f.latest_label || 'latest quarter') + ' ' + f.latest_quarter : ''}` : 'Loading company figures…';
   return `<div class="fh"><div><h3>Financials</h3><small class="mut">${bare ? '' : sub}</small></div>
-    ${bare ? '' : `<div class="seg" role="tablist">${FVIEWS.map(([k, l]) => `<button data-a="fview" data-v="${k}" class="${fview === k ? 'on' : ''}">${l}</button>`).join('')}</div>`}</div>
+    ${bare ? '' : `<div class="seg" role="tablist">${FVIEWS.map(([k, l]) => `<button data-a="fview" data-v="${k}" class="${fview === k ? 'on' : ''}">${k === 'quarterly' && f?.half_yearly ? 'Half-yearly' : l}</button>`).join('')}</div>`}</div>
     <div class="fbody">${body}</div>
-    ${bare ? '' : '<p class="fnote">Source: Yahoo Finance. Figures can be incomplete or late, and the checks are automatic. Not investment advice.</p>'}`;
+    ${bare ? '' : `<p class="fnote">Source: ${f?.source === 'Screener.in' ? '<a href="https://www.screener.in/" target="_blank" rel="noopener">Screener.in</a>' : 'Yahoo Finance'}. Figures can be incomplete or late, and the checks are automatic. Not investment advice.</p>`}`;
 }
 function fundOverview(f) {
   const grade = {good: 'Good', ok: 'Average', weak: 'Weak', na: 'Not rated'};
@@ -412,7 +412,7 @@ function fundOverview(f) {
     <div class="pc"><div class="pros"><h4>Strengths</h4><ul>${list(f.pros, 'Nothing stands out')}</ul></div><div class="cons"><h4>Watch out for</h4><ul>${list(f.cons, 'Nothing stands out')}</ul></div></div>`;
 }
 function fundTable(t, u) {
-  if (!t || !t.periods.length) return empty('📄', 'Not available', 'Yahoo has no figures for this statement.');
+  if (!t || !t.periods.length) return empty('📄', 'Not available', 'No figures for this statement.');
   const d = t.rows.some(r => r.fmt === 'cr' && r.values.some(v => v !== null && Math.abs(v) >= 100)) ? 0 : 2;
   const rows = t.rows.map(r => `<tr class="${r.fmt === 'pct' ? 'pct' : ''}${r.strong ? ' strong' : ''}"><td>${esc(r.label)}</td>${r.values.map(v => `<td class="num${r.strong && v < 0 ? ' dn' : ''}">${fval(v, r.fmt, d, u)}</td>`).join('')}</tr>`).join('');
   return `<div class="ftable"><table><thead><tr><th></th>${t.periods.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${t.note ? `<p class="fnote">${esc(t.note)}</p>` : ''}`;
