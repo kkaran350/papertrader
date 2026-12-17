@@ -110,7 +110,8 @@ def health():
         _dbping["t"] = time.time()
     return {"ok": True, "market_open": market_open(), "us_market_open": market_open(m="US"), "db_ms": _dbping["ms"]}
 @app.get("/api/config")
-def config(): return {"auth_mode": auth.MODE, "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}
+def config(): return {"auth_mode": auth.MODE, "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY,
+                      "google_login": os.getenv("GOOGLE_LOGIN") == "1"}   # show "Continue with Google" (needs Supabase set up)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 for page in ("terms", "privacy"):
     app.add_api_route(f"/{page}", (lambda p=page: FileResponse(os.path.join(HERE, "static", f"{p}.html"))), methods=["GET"])

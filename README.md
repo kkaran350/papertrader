@@ -2,7 +2,7 @@
 
 A free website where people sign up and practise trading Indian stocks (NSE and BSE) and US stocks with ₹10 lakh of virtual money.
 
-**Features:** email/Google login · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · F&O: NIFTY and BANK NIFTY futures and options (simulated) and real US options · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
+**Features:** email login (Google optional) · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · F&O: NIFTY and BANK NIFTY futures and options (simulated) and real US options · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
 
 ## How it works
 ```
@@ -91,7 +91,7 @@ Tests: `pip install pytest && pytest -q tests` (add `TEST_PG_URL=postgresql://..
 1. Create a free project at https://supabase.com.
 2. **Project Settings → API**: copy the **Project URL** and the **anon / publishable key**. If your project still shows a legacy **JWT secret**, copy it too.
 3. **Connect** (top bar) → **Session pooler** → copy the connection string and put your database password in it. Use the pooler, not "Direct connection" (Render can't reach Supabase's IPv6-only direct address).
-4. **Authentication → Sign In / Providers**: Email is on by default. To offer Google, enable it there and follow Supabase's guide to create a Google OAuth client.
+4. **Authentication → Sign In / Providers**: Email is on by default. Google login is optional: enable Google there with a Google OAuth client (redirect URI `https://<project>.supabase.co/auth/v1/callback`), add the site under URL Configuration, then set `GOOGLE_LOGIN=1` on Render to show the "Continue with Google" button. Without it the button is hidden.
 5. **Authentication → Emails → SMTP settings**: Supabase's built-in email sender only sends a handful of emails per hour, enough for testing only. Before launch, connect a free SMTP provider (such as Resend or Brevo) so sign-up confirmations and password resets arrive.
 
 The server creates its tables on first start and turns on Row Level Security for them. That blocks Supabase's public REST API from reading user data; the server's own connection is unaffected.
@@ -122,6 +122,7 @@ The server creates its tables on first start and turns on Row Level Security for
 | `DATABASE_URL` | Postgres URL; defaults to `sqlite:///paper.db` |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Login (both are safe to expose to browsers) |
 | `SUPABASE_JWT_SECRET` | Only for projects on the legacy HS256 JWT secret |
+| `GOOGLE_LOGIN` | `1` shows "Continue with Google" (set up the Google provider in Supabase first). Off by default |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional, server-side only: deletes logins on account deletion |
 | `US_FX_FEE` | Currency conversion fee on US trades, as a fraction; default `0.005` (0.5%) |
 | `MOCK=1`, `ANYTIME=1` | Fake prices / ignore market hours (testing) |
