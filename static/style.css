@@ -506,3 +506,6 @@ body[data-page=admin] .bnav button.on{color:var(--muted);text-shadow:none}body[d
 @media(max-width:900px){.adminv{padding:12px}.admhead{padding:14px}.admhead h2{font-size:20px}.admhead .seg{order:3;flex-basis:100%}
   .admu .kpis{grid-template-columns:1fr 1fr}.admact{grid-template-columns:1fr}.frow{flex-wrap:wrap}.frow input{flex:1 1 140px}
   .utbl{max-height:none}.toplist>div{grid-template-columns:minmax(0,1fr) 60px 30px}}
+/* Search results must sit above the watchlist rows (card children share z-index:1) */
+.card>.searchbox{z-index:6}
+.results{background:var(--panel);backdrop-filter:none}
