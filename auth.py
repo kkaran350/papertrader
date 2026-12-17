@@ -36,4 +36,6 @@ def verify(token: str) -> dict:
     except Exception as e:
         raise AuthError("Session expired or invalid, please log in again") from e
     if claims.get("role") != "authenticated": raise AuthError("Not logged in")
-    return {"id": claims["sub"], "email": claims.get("email")}
+    meta = claims.get("user_metadata") or {}
+    # Supabase marks whether the email was confirmed; admin rights need a confirmed email (see admin.py)
+    return {"id": claims["sub"], "email": claims.get("email"), "email_verified": meta.get("email_verified")}

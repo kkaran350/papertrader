@@ -124,7 +124,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:6px 20px 30px
 
 /* ---------- auth page ---------- */
 .auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(1200px 600px at 10% -10%,color-mix(in srgb,var(--accent) 18%,transparent),transparent),radial-gradient(900px 500px at 110% 110%,color-mix(in srgb,var(--accent2) 18%,transparent),transparent)}
-.authbox{display:grid;grid-template-columns:1.05fr 1fr;width:min(940px,100%);overflow:hidden;padding:0}
+.auth>div{width:min(940px,100%)}.authbox{display:grid;grid-template-columns:1.05fr 1fr;width:100%;overflow:hidden;padding:0}
 .hero{background:var(--grad);color:#fff;padding:36px;display:flex;flex-direction:column;gap:18px;position:relative;overflow:hidden}
 .hero h2{font-size:30px;line-height:1.15;margin:8px 0 0;letter-spacing:-.8px}.hero p{margin:0;opacity:.9}
 .hero ul{list-style:none;padding:0;margin:4px 0 0;display:grid;gap:10px}.hero li{display:flex;gap:10px;align-items:center}.hero li span{width:28px;height:28px;border-radius:8px;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}

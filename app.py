@@ -15,6 +15,7 @@ from symbols import search as sym_search, name_of
 import fundamentals as fund
 from data import INDICES
 import derivs
+from admin import Admin, is_admin
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -25,6 +26,7 @@ NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{3,24}$")
 
 db = DB()
 eng = Engine(get_provider(), db, enforce_hours=os.getenv("ANYTIME") != "1")
+adm = Admin(eng)
 app = FastAPI(title="NSE/BSE Paper Trader", docs_url=None, redoc_url=None)
 if auth.MODE == "dev": print("WARNING: AUTH_MODE=dev - anyone can log in as anyone. Local use only.")
 
@@ -75,6 +77,14 @@ def user(request: Request):
     except auth.AuthError as e: raise HTTPException(401, str(e))
     limit(("all", u["id"]), 300)
     eng.ensure_profile(u["id"], u.get("email"))
+    u["admin"] = is_admin(u)
+    if not u["admin"] and adm.is_suspended(u["id"]):
+        raise HTTPException(403, "This account has been suspended. Contact the site owner if you think this is a mistake.")
+    return u
+
+def admin_user(u=Depends(user)):
+    if not u["admin"]: raise HTTPException(403, "Admins only")
+    limit(("admin", u["id"]), 120)
     return u
 
 def check_symbol(s):
@@ -208,7 +218,7 @@ def analytics(u=Depends(user)): return eng.analytics(u["id"])
 @app.get("/api/leaderboard")
 def leaderboard(u=Depends(user)): return eng.leaderboard(u["id"])
 @app.get("/api/profile")
-def get_profile(u=Depends(user)): return {**eng.profile(u["id"]), "email": u.get("email")}
+def get_profile(u=Depends(user)): return {**eng.profile(u["id"]), "email": u.get("email"), "admin": u["admin"]}
 @app.put("/api/profile")
 def put_profile(p: Profile, u=Depends(user)):
     try: eng.update_profile(u["id"], p.display_name, p.on_leaderboard)
@@ -227,6 +237,47 @@ def delete_account(u=Depends(user)):
                          headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}, timeout=10)
         login_deleted = r.status_code in (200, 204)
     return {"ok": True, "login_deleted": login_deleted}
+
+# ---------- admin (ADMIN_EMAILS) ----------
+class AdminCash(BaseModel):
+    amount: float = Field(ge=-100_000_000, le=100_000_000); note: str = Field("", max_length=200)
+class AdminFlag(BaseModel):
+    on: bool
+def _adm(fn, *a):
+    try: return fn(*a)
+    except Rejected as e: raise HTTPException(400, str(e))
+@app.get("/api/admin/overview")
+def adm_overview(u=Depends(admin_user)): return adm.overview()
+@app.get("/api/admin/users")
+def adm_users(q: str = "", sort: str = "last_seen", page: int = 0, u=Depends(admin_user)):
+    return adm.users(q.strip()[:80], sort, 50, max(0, min(page, 10_000)) * 50)
+@app.get("/api/admin/users/{uid}")
+def adm_user(uid: str, u=Depends(admin_user)): return _adm(adm.user, uid)
+@app.post("/api/admin/users/{uid}/suspend")
+def adm_suspend(uid: str, f: AdminFlag, u=Depends(admin_user)):
+    if uid == u["id"]: raise HTTPException(400, "You can't suspend yourself")
+    _adm(adm.set_suspended, u["email"], uid, f.on); return {"ok": True}
+@app.post("/api/admin/users/{uid}/cash")
+def adm_cash(uid: str, c: AdminCash, u=Depends(admin_user)):
+    if not c.amount: raise HTTPException(400, "Enter an amount")
+    _adm(adm.adjust_cash, u["email"], uid, c.amount, c.note.strip()); return {"ok": True}
+@app.post("/api/admin/users/{uid}/reset")
+def adm_reset(uid: str, r: Reset, u=Depends(admin_user)): _adm(adm.reset, u["email"], uid, r.capital); return {"ok": True}
+@app.put("/api/admin/users/{uid}/profile")
+def adm_profile(uid: str, p: Profile, u=Depends(admin_user)):
+    _adm(adm.update_profile, u["email"], uid, p.display_name, p.on_leaderboard); return {"ok": True}
+@app.delete("/api/admin/users/{uid}")
+def adm_delete(uid: str, u=Depends(admin_user)):
+    if uid == u["id"]: raise HTTPException(400, "Delete your own account from Profile instead")
+    _adm(adm.delete, u["email"], uid)
+    login_deleted = False
+    if auth.MODE != "dev" and SERVICE_KEY and SUPABASE_URL:
+        r = httpx.delete(f"{SUPABASE_URL}/auth/v1/admin/users/{uid}",
+                         headers={"apikey": SERVICE_KEY, "Authorization": f"Bearer {SERVICE_KEY}"}, timeout=10)
+        login_deleted = r.status_code in (200, 204)
+    return {"ok": True, "login_deleted": login_deleted}
+@app.get("/api/admin/log")
+def adm_log(u=Depends(admin_user)): return adm.logs()
 
 @app.exception_handler(Exception)
 async def on_error(request: Request, exc: Exception):
