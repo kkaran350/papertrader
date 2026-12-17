@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PaperTrader: practice NSE, BSE and US stock trading with virtual money</title>
 <meta name="description" content="Practice trading stocks on NSE, BSE and the US markets with ₹10 lakh of virtual money. Live prices, intraday and delivery, P&L and a leaderboard.">
-<meta name="theme-color" content="#4361ee">
+<meta name="theme-color" content="#05070f">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -50,14 +50,17 @@
   <div class="logo"><span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg></span><b>PaperTrader</b> <small>NSE · BSE · US</small></div>
   <div class="idx" id="idx"></div>
   <span class="pill" id="mkt"><i class="dot"></i><span>…</span></span>
+  <button class="kbtn" id="kbtn" title="Search stocks and commands">⌕ Search or jump to… <kbd>Ctrl K</kbd></button>
+  <button class="adminbtn" id="adminbtn" data-a="admin" hidden>🛡 Admin</button>
   <span class="mut num" id="clock"></span>
   <button id="theme" class="iconbtn" title="Toggle light/dark theme" aria-label="Toggle theme">🌓</button>
   <div class="um"><button id="umbtn" aria-label="Account menu"><span class="avatar" id="av">?</span><span id="uname">Account</span><span class="caret">▾</span></button>
     <div class="menu" id="menu" hidden><div class="who" id="uemail"></div>
-      <button data-a="profile">⚙️ Profile &amp; settings</button><button data-a="theme">🌓 Light / dark theme</button><button data-a="lbtab">🏆 Leaderboard</button><button data-a="logout">↪ Log out</button></div></div>
+      <button data-a="admin" id="adminmenu" hidden>🛡 Admin console</button><button data-a="profile">⚙️ Profile &amp; settings</button><button data-a="theme">🌓 Light / dark theme</button><button data-a="lbtab">🏆 Leaderboard</button><button data-a="logout">↪ Log out</button></div></div>
 </header>
+<div class="tape" id="tape" aria-label="Market ticker"><div class="run" id="taperun"></div></div>
 
-<div class="wrap">
+<div class="wrap" id="trade">
   <aside class="card side">
     <div class="searchbox"><input id="q" placeholder="Search NSE, BSE and US stocks" autocomplete="off" enterkeyhint="search"><div class="results" id="results" hidden></div></div>
     <div class="wl-head"><span>Watchlist <span id="wlcount"></span></span><span>LTP · Chg%</span></div>
@@ -70,6 +73,7 @@
     <div class="card panel tabpanel"><div class="tabs" id="tabs"></div><div class="tbl" id="tbl"></div></div>
   </main>
 </div>
+<section class="adminv" id="adminv" hidden></section>
 <footer>Virtual money for practice only · Prices may be delayed · Not investment advice · <a href="/terms">Terms</a> <a href="/privacy">Privacy</a></footer>
 
 <nav class="bnav" id="bnav">

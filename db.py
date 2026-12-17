@@ -33,14 +33,18 @@ CREATE TABLE IF NOT EXISTS watchlist(
 CREATE TABLE IF NOT EXISTS snapshots(
     user_id TEXT NOT NULL, ts DOUBLE PRECISION NOT NULL, equity DOUBLE PRECISION, kind TEXT);
 CREATE INDEX IF NOT EXISTS snapshots_user ON snapshots(user_id, ts);
+CREATE TABLE IF NOT EXISTS admin_log(
+    id {ID}, ts DOUBLE PRECISION, admin TEXT, action TEXT, target TEXT, detail TEXT);
 """
 
-TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots")
+TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots", "admin_log")
 
 # Columns added after the first release. Databases created earlier get them on startup.
 # fx: rupees per unit of the stock's currency (1 for Indian stocks; the dollar rate for US stocks).
 #   positions.fx is the average rate the holding was bought at; fills.fx the rate of that trade.
-MIGRATIONS = [("positions", "fx", "DOUBLE PRECISION NOT NULL DEFAULT 1"), ("fills", "fx", "DOUBLE PRECISION DEFAULT 1")]
+# suspended: set by an admin; the account can't use the site until it is lifted.
+MIGRATIONS = [("positions", "fx", "DOUBLE PRECISION NOT NULL DEFAULT 1"), ("fills", "fx", "DOUBLE PRECISION DEFAULT 1"),
+              ("profiles", "suspended", "INTEGER NOT NULL DEFAULT 0")]
 
 class _Tx:
     def __init__(self, cur, pg): self.cur, self.pg = cur, pg

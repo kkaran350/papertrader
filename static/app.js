@@ -100,6 +100,7 @@ async function api(u, o = {}) {
     const r = await fetch(u, {...opt, headers: {...(opt.headers || {}), ...(t ? {Authorization: 'Bearer ' + t} : {})}});
     let j = null; try { j = await r.json(); } catch (e) {}
     if (r.status === 401) { await logout(true); throw new Error('Please log in again'); }
+    if (r.status === 403 && /suspended/i.test(j?.detail || '')) { await logout(); authView('login', [j.detail, 'bad']); throw new Error(j.detail); }
     if (!r.ok) throw new Error(j && (typeof j.detail === 'string' ? j.detail : j.detail?.[0]?.msg) || 'Request failed');
     return j;
   } finally { if (!quiet) loading(false); }
@@ -157,7 +158,7 @@ async function logout(expired) {
 
 /* ---------- state ---------- */
 let D = null, tab = 'positions', sel = null, range = '1D', prevPx = {}, eqData = [], timers = [], started = false, ticket = null, me = null;
-const theme = localStorage.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+const theme = localStorage.theme || 'dark';     // the neon look is designed dark-first; light is one tap away
 document.documentElement.dataset.theme = theme;
 const toggleTheme = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; localStorage.theme = t; drawAll(); };
 $('#theme').onclick = toggleTheme;
@@ -218,6 +219,7 @@ function setUser() {
   const n = me?.display_name || 'Account';
   $('#uname').textContent = n; $('#av').textContent = n.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
   $('#uemail').textContent = me?.email || '';
+  $('#adminbtn').hidden = $('#adminmenu').hidden = !me?.admin;
 }
 
 /* ---------- charts ---------- */
@@ -236,10 +238,11 @@ function lineChart(cv, pts, {fmt = inr, timefmt, empty = 'Your portfolio curve a
   c.font = '11px system-ui'; const lv = [0, 1, 2, 3].map(k => lo + (hi - lo) * k / 3), lt = lv.map(v => num(v, (hi - lo) < 20 || v < 1000 ? 2 : 0));
   const L = 8, R = Math.ceil(Math.max(...lt.map(t => c.measureText(t).width))) + 12, T = 10, B = 22, x = i => L + (W - L - R) * i / (pts.length - 1), y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
   const col = css.getPropertyValue(ys[ys.length - 1] >= ys[0] ? '--up' : '--dn').trim();
-  c.strokeStyle = line; c.fillStyle = muted; c.textAlign = 'left'; c.lineWidth = 1;
-  lv.forEach((v, k) => { const yy = y(v); c.beginPath(); c.moveTo(L, yy); c.lineTo(W - R, yy); c.stroke(); c.fillText(lt[k], W - R + 6, yy + 4); });
+  c.strokeStyle = line; c.fillStyle = muted; c.textAlign = 'left'; c.lineWidth = 1; c.setLineDash([2, 4]);
+  lv.forEach((v, k) => { const yy = y(v); c.beginPath(); c.moveTo(L, yy); c.lineTo(W - R, yy); c.stroke(); c.fillText(lt[k], W - R + 6, yy + 4); }); c.setLineDash([]);
   const g = c.createLinearGradient(0, T, 0, H - B); g.addColorStop(0, col + '44'); g.addColorStop(1, col + '00');
-  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(i), y(p[1])) : c.moveTo(x(i), y(p[1]))); c.strokeStyle = col; c.lineWidth = 2; c.lineJoin = 'round'; c.stroke();
+  c.beginPath(); pts.forEach((p, i) => i ? c.lineTo(x(i), y(p[1])) : c.moveTo(x(i), y(p[1]))); c.strokeStyle = col; c.lineWidth = 2; c.lineJoin = 'round';
+  c.shadowColor = col; c.shadowBlur = 12; c.stroke(); c.shadowBlur = 0;
   c.lineTo(x(pts.length - 1), H - B); c.lineTo(x(0), H - B); c.fillStyle = g; c.fill();
   c.fillStyle = muted; c.textAlign = 'left'; c.fillText(timefmt(pts[0][0]), L, H - 6); c.textAlign = 'right'; c.fillText(timefmt(pts[pts.length - 1][0]), W - R, H - 6);
   Object.assign(cv, {_pts: pts, _geo: {x, y, L, R, W, H, T, B}, _img: c.getImageData(0, 0, cv.width, cv.height), _fmt: fmt, _tf: timefmt, _col: col});
@@ -290,12 +293,32 @@ function renderHeader() {
     .map(([k, i]) => `<div class="num" data-a="idx" data-s="${esc(k)}" role="button" tabindex="0" title="Open ${esc(i.name)} chart"><b>${esc(i.name)}</b>${k === FXSYM ? '₹' + num(i.price) : num(i.price)} <span class="${sgn(i.chg)}">${sg(i.chg_pct)}%</span></div>`).join('');
   $('#banner').innerHTML = inO || usO ? '' : `<div class="banner">🕘 <b>Markets are closed.</b> NSE/BSE opens ${when(m.IN.next)}, US opens ${when(m.US.next)} (IST). Orders you place now wait for their market to open.</div>`;
 }
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const statPrev = {};
+function tween(el, from, to, fmt, ms = 650) {
+  if (reduceMotion() || from === undefined || from === to || !isFinite(from)) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), run = now => { const k = Math.min(1, (now - t0) / ms), e = 1 - (1 - k) ** 3;
+    el.textContent = fmt(from + (to - from) * e); if (k < 1 && el.isConnected) requestAnimationFrame(run); };
+  requestAnimationFrame(run);
+}
 function renderStats() {
-  const f = D.funds, c = (l, v, s, cl, ex = '') => `<div class="card stat ${ex}"><div class="l">${l}</div><div class="v num ${cl || ''}">${v}</div><div class="s">${s || '&nbsp;'}</div></div>`;
-  $('#stats').innerHTML = c('💼 Portfolio value', inr(f.equity), `${sg(f.total_pnl_pct)}% since start`, '', 'hero') +
-    c('Total P&L', inr(f.total_pnl), `<span class="mut">Realized ${inr(f.realized)}</span>`, sgn(f.total_pnl)) + c("Today's P&L", inr(f.day_pnl), '<span class="mut">incl. open positions</span>', sgn(f.day_pnl)) +
-    c('Available cash', inr(f.available), '<span class="mut">ready to invest</span>') + c('Invested', inr(f.invested), `<span class="mut">Now ${inr(f.holdings_value)}</span>`) +
-    c('Margin used', inr(f.margin_used), '<span class="mut">intraday &amp; F&amp;O</span>') + c('Charges paid', inr(f.charges), '<span class="mut">STT, taxes, fees</span>');
+  const f = D.funds, cards = [
+    ['💼 Portfolio value', f.equity, `${sg(f.total_pnl_pct)}% since start`, '', 'hero'],
+    ['Total P&L', f.total_pnl, `<span class="mut">Realized ${inr(f.realized)}</span>`, sgn(f.total_pnl)],
+    ["Today's P&L", f.day_pnl, '<span class="mut">incl. open positions</span>', sgn(f.day_pnl)],
+    ['Available cash', f.available, '<span class="mut">ready to invest</span>'],
+    ['Invested', f.invested, `<span class="mut">Now ${inr(f.holdings_value)}</span>`],
+    ['Margin used', f.margin_used, '<span class="mut">intraday &amp; F&amp;O</span>'],
+    ['Charges paid', f.charges, '<span class="mut">STT, taxes, fees</span>']];
+  const box = $('#stats');
+  if (box.children.length !== cards.length)
+    box.innerHTML = cards.map(([l, , , , ex]) => `<div class="card stat ${ex || ''}"><div class="l">${l}</div><div class="v num"></div><div class="s"></div></div>`).join('');
+  cards.forEach(([l, v, sub, cl], i) => {
+    const card = box.children[i], el = card.querySelector('.v');
+    el.className = 'v num ' + (cl || ''); card.querySelector('.s').innerHTML = sub || '&nbsp;';
+    tween(el, statPrev[i] ?? (document.body.classList.contains('stale') ? undefined : 0), v, inr); statPrev[i] = v;
+  });
+  document.body.dataset.mood = f.day_pnl > 0 ? 'up' : f.day_pnl < 0 ? 'dn' : '';
 }
 function renderWL() {
   const wl = D.watchlist, box = $('#wl'); $('#wlcount').textContent = `(${wl.length})`;
@@ -448,12 +471,15 @@ function fundTable(t, u) {
   const rows = t.rows.map(r => `<tr class="${r.fmt === 'pct' ? 'pct' : ''}${r.strong ? ' strong' : ''}"><td>${esc(r.label)}</td>${r.values.map(v => `<td class="num${r.strong && v < 0 ? ' dn' : ''}">${fval(v, r.fmt, d, u)}</td>`).join('')}</tr>`).join('');
   return `<div class="ftable"><table><thead><tr><th></th>${t.periods.map(p => `<th>${esc(p)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>${t.note ? `<p class="fnote">${esc(t.note)}</p>` : ''}`;
 }
+let inkAt = {};
 async function renderTabs() {
   const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart & financials'], ['fno', 'F&O'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
   const bar = $('#tabs'), sl = bar.scrollLeft;
   bar.innerHTML = T.map(([k, l, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="c">${c}</span>` : ''}</button>`).join('');
   bar.scrollLeft = sl;
   const on = bar.querySelector('.tab.on');   // scroll the strip sideways only, never the page
+  if (on) { const ink = document.createElement('span'); ink.className = 'ink'; ink.style.left = (inkAt.l ?? on.offsetLeft) + 'px'; ink.style.width = (inkAt.w ?? on.offsetWidth) + 'px';
+    bar.append(ink); requestAnimationFrame(() => { ink.style.left = on.offsetLeft + 'px'; ink.style.width = on.offsetWidth + 'px'; }); inkAt = {l: on.offsetLeft, w: on.offsetWidth}; }
   if (on && (on.offsetLeft < bar.scrollLeft || on.offsetLeft + on.offsetWidth > bar.scrollLeft + bar.clientWidth)) bar.scrollLeft = on.offsetLeft - 12;
   const box = $('#tbl');
   if (tab === 'positions') box.innerHTML = posTable(D.positions, 'MIS');
@@ -483,7 +509,21 @@ async function renderTabs() {
   if (!['analytics', 'leaderboard', 'fno'].includes(tab)) box.dataset.static = '';
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.nav === document.body.dataset.mview));
 }
-function paint() { renderHeader(); renderStats(); renderWL(); return renderTabs(); }
+function renderTape() {
+  const box = $('#taperun'); if (!box || isMobile()) return;
+  const syms = [...Object.keys(D.indices), ...D.watchlist.filter(s => D.quotes[s])], key = syms.join();
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    const one = syms.map(s => `<span class="t" data-a="${isIdx(s) ? 'idx' : 'chart'}" data-s="${esc(s)}"><b>${disp(s)}</b><span class="tp"></span><span class="tc"></span></span>`).join('');
+    box.innerHTML = `<div>${one}</div><div aria-hidden="true">${one}</div>`; box.style.animationDuration = Math.max(40, syms.length * 4) + 's';
+  }
+  box.querySelectorAll('.t').forEach(el => {
+    const s = el.dataset.s, q = D.indices[s] || D.quotes[s]; if (!q) return;
+    el.querySelector('.tp').textContent = isIdx(s) ? (s === FXSYM ? '₹' : '') + num(q.price) : pxs(s, q.price);
+    const c = el.querySelector('.tc'); c.textContent = `${q.chg >= 0 ? '▲' : '▼'} ${num(Math.abs(q.chg_pct))}%`; c.className = 'tc ' + sgn(q.chg);
+  });
+}
+function paint() { renderHeader(); renderStats(); renderWL(); renderTape(); return renderTabs(); }
 let busy = false, again = false, hist = '';
 async function refresh(first, quiet) {
   if (!started && !first) return;
@@ -503,12 +543,14 @@ async function refresh(first, quiet) {
 }
 const viewOf = t => ({orders: 'orders', leaderboard: 'leaderboard', fno: 'fno'}[t] || 'portfolio');
 async function setTab(t, anchor) {
+  closeAdmin();
   const bar = $('#tabs'), before = bar.getBoundingClientRect().top;
   const keep = () => { if (!anchor) return; const d = bar.getBoundingClientRect().top - before; if (Math.abs(d) > 1) window.scrollBy(0, d); };
   tab = t; document.body.dataset.mview = viewOf(t); const b = $('#tbl'); b.dataset.sel = ''; b.dataset.static = '';
   const done = renderTabs(); keep(); await done; keep();
 }
 function setMView(v) {   // phone bottom navigation
+  closeAdmin();
   window.scrollTo(0, 0);
   if (v === 'watch') { document.body.dataset.mview = 'watch'; if (D) renderTabs(); }
   else if (v === 'portfolio') setTab(['positions', 'holdings', 'trades', 'analytics', 'chart'].includes(tab) ? tab : (D?.positions.length ? 'positions' : 'holdings'));
@@ -516,7 +558,7 @@ function setMView(v) {   // phone bottom navigation
 }
 
 /* ---------- modals: order ticket, stock sheet, profile ---------- */
-function openModal(html) { $('#modal').innerHTML = html; $('#back').classList.add('on'); }
+function openModal(html) { $('#modal').className = 'modal'; $('#modal').innerHTML = html; $('#back').classList.add('on'); }
 function closeModal() { ticket = null; $('#back').classList.remove('on'); }
 function openSheet(s) {  // phone: tapping a watchlist stock opens this
   const q = D.quotes[s];
@@ -531,7 +573,7 @@ function openTicket(symbol, side, product, px) {
   const der = isDer(symbol);
   if (!q && px) D.quotes[symbol] = {price: px, prev: px, chg: 0, chg_pct: 0, high: px, low: px};
   ticket = {symbol, side, product: der ? 'NRML' : isUS(symbol) ? 'CNC' : product || localStorage.product || 'CNC', type: 'MARKET', qty: der ? lotOf(symbol) : 1, price: q ? q.price : px || '', trigger: ''};
-  buildTicket(); $('#back').classList.add('on');
+  $('#modal').className = 'modal'; buildTicket(); $('#back').classList.add('on');
 }
 function buildTicket() {
   const t = ticket, us = isUS(t.symbol), cs = us ? '$' : '₹', step = us ? '0.01' : '0.05', der = isDer(t.symbol), lot = lotOf(t.symbol);
@@ -640,6 +682,7 @@ document.addEventListener('click', async e => {
     else if (act === 'lbtab') { $('#menu').hidden = true; setMView('leaderboard'); }
     else if (act === 'logout') { closeModal(); logout(); }
     else if (act === 'theme') { $('#menu').hidden = true; toggleTheme(); }
+    else if (act === 'admin') openAdmin();
   } catch (x) { toast(x.message, 'bad'); }
 });
 let qt;
@@ -710,4 +753,90 @@ function wireFno(scrollTop) {
   const w = $('#chainwrap'); if (!w) return;
   if (scrollTop != null) w.scrollTop = scrollTop;
   else { const a = w.querySelector('tr.atm'); if (a) w.scrollTop = a.offsetTop - w.clientHeight / 2 + a.offsetHeight / 2; }
+}
+
+/* ---------- cursor spotlight on cards; stat cards tilt toward the pointer ---------- */
+document.addEventListener('pointermove', e => {
+  const c = e.target.closest?.('.card'); if (!c || e.pointerType === 'touch') return;
+  const r = c.getBoundingClientRect(); c.style.setProperty('--mx', e.clientX - r.left + 'px'); c.style.setProperty('--my', e.clientY - r.top + 'px');
+  if (c.classList.contains('stat') && !reduceMotion()) {
+    c.style.setProperty('--ry', (((e.clientX - r.left) / r.width - .5) * 9).toFixed(2) + 'deg');
+    c.style.setProperty('--rx', ((.5 - (e.clientY - r.top) / r.height) * 9).toFixed(2) + 'deg');
+  }
+}, {passive: true});
+document.addEventListener('pointerout', e => { const c = e.target.closest?.('.stat'); if (c && !c.contains(e.relatedTarget)) { c.style.setProperty('--rx', '0deg'); c.style.setProperty('--ry', '0deg'); } });
+
+/* ---------- command palette: Ctrl+K or / ---------- */
+const typing = el => el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+const yahooOf = r => r.symbol + (r.nse ? '.NS' : r.us ? '.US' : '.BO');
+function commands() {
+  const go = (t, ic, l) => ({ic, l, run: () => setTab(t), g: 'Go to'});
+  return [go('positions', '⚡', 'Positions'), go('holdings', '🌱', 'Holdings'), go('orders', '🧾', 'Orders'), go('trades', '📒', 'Trades'),
+    go('chart', '📈', 'Chart & financials'), go('fno', '📊', 'F&O option chains'), go('analytics', '🧮', 'Analytics'), go('leaderboard', '🏆', 'Leaderboard'),
+    {ic: '🌓', l: 'Switch light / dark theme', g: 'Actions', run: toggleTheme}, {ic: '⚙️', l: 'Profile & settings', g: 'Actions', run: openProfile},
+    ...(me?.admin ? [{ic: '🛡', l: 'Admin console', g: 'Actions', run: openAdmin}] : []), {ic: '↪', l: 'Log out', g: 'Actions', run: () => logout()}];
+}
+let pal = null;
+function openPalette() {
+  if (!started || pal) return; closeModal(); $('#menu').hidden = true;
+  const el = document.createElement('div'); el.className = 'cmdk';
+  el.innerHTML = `<div class="box" role="dialog" aria-label="Search and commands"><input id="cmdq" placeholder="Search stocks, or type a command…" autocomplete="off" spellcheck="false">
+    <div class="list" id="cmdl"></div><div class="foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>B</kbd>/<kbd>S</kbd> buy/sell the selected stock</span><span><kbd>Esc</kbd> close</span></div></div>`;
+  document.body.append(el); pal = {el, items: [], i: 0, stocks: [], q: ''};
+  el.onclick = e => { if (e.target === el) closePalette(); const it = e.target.closest('.it'); if (it) runItem(+it.dataset.i, e.target.closest('[data-k]')?.dataset.k); };
+  const inp = $('#cmdq'); inp.focus(); let t;
+  inp.oninput = () => { pal.q = inp.value.trim(); paintPalette(); clearTimeout(t);
+    if (pal.q.length >= 1) t = setTimeout(async () => { const q = pal.q; try { const rs = await api('/api/search?q=' + encodeURIComponent(q), {quiet: true}); if (pal && pal.q === q) { pal.stocks = rs.slice(0, 8); paintPalette(); } } catch (e) {} }, 160);
+    else pal.stocks = []; };
+  inp.onkeydown = e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pal.i = (pal.i + (e.key === 'ArrowDown' ? 1 : -1) + pal.items.length) % Math.max(1, pal.items.length); paintPalette(); }
+    else if (e.key === 'Enter') { e.preventDefault(); runItem(pal.i); }
+    else if (e.key === 'Escape') closePalette();
+  };
+  paintPalette();
+}
+function closePalette() { if (pal) { pal.el.remove(); pal = null; } }
+function paintPalette() {
+  const q = pal.q.toLowerCase(), cmds = commands().filter(c => !q || c.l.toLowerCase().includes(q));
+  const stocks = pal.stocks.map(r => ({ic: r.us ? '🇺🇸' : '🇮🇳', l: r.symbol, sub: r.name, g: 'Stocks', stock: r}));
+  pal.items = [...stocks, ...cmds]; pal.i = Math.min(pal.i, Math.max(0, pal.items.length - 1));
+  let g = '';
+  $('#cmdl').innerHTML = pal.items.map((it, i) => (it.g !== g ? `<div class="grp">${g = it.g}</div>` : '') +
+    `<div class="it ${i === pal.i ? 'on' : ''}" data-i="${i}"><span class="ic">${it.ic}</span><div><b>${esc(it.l)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</div>
+    ${it.stock ? `<span class="k"><button class="mini b" data-k="buy">Buy</button><button class="mini s" data-k="sell">Sell</button><button class="mini" data-k="add">+ Watch</button></span>` : ''}</div>`).join('')
+    || `<div class="grp">Nothing matches “${esc(pal.q)}”</div>`;
+  $('#cmdl .it.on')?.scrollIntoView({block: 'nearest'});
+}
+async function runItem(i, k) {
+  const it = pal?.items[i]; if (!it) return; closePalette();
+  try {
+    if (!it.stock) return await it.run();
+    const s = yahooOf(it.stock);
+    if (k === 'add') { await post('/api/watchlist/' + encodeURIComponent(s)); toast('Added to watchlist', 'good'); return refresh(); }
+    if (k === 'buy' || k === 'sell') { const q = D.quotes[s] || await api('/api/quote?symbol=' + encodeURIComponent(s)); return openTicket(s, k.toUpperCase(), null, q.price); }
+    sel = s; renderWL(); await setTab('chart'); $('#tabs').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } catch (e) { toast(e.message, 'bad'); }
+}
+$('#kbtn').onclick = openPalette;
+addEventListener('keydown', e => {
+  if (!started || pal) return;
+  if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return openPalette(); }
+  if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || $('#back').classList.contains('on')) return;
+  if (e.key === '/') { e.preventDefault(); openPalette(); }
+  else if ((e.key === 'b' || e.key === 's') && sel && !isIdx(sel) && D?.quotes[sel] && !document.body.dataset.page) openTicket(sel, e.key === 'b' ? 'BUY' : 'SELL');
+});
+
+/* ---------- admin console (only for ADMIN_EMAILS; the server checks every request) ---------- */
+let adminMod = null;
+async function openAdmin() {
+  $('#menu').hidden = true; closeModal();
+  try { adminMod = adminMod || await import('/static/admin.js'); }
+  catch (e) { return toast("Couldn't open the admin console: " + e.message, 'bad'); }
+  document.body.dataset.page = 'admin'; $('#trade').hidden = true; $('#adminv').hidden = false; window.scrollTo(0, 0);
+  adminMod.open($('#adminv'), {api, send, post, esc, num, inr, sg, sgn, toast, openModal, closeModal, lineChart, hover, tf, tfd, empty, skeleton, td,
+    disp, exc, pxs, me, close: closeAdmin});
+}
+function closeAdmin() {
+  if (document.body.dataset.page !== 'admin') return;
+  document.body.dataset.page = ''; $('#adminv').hidden = true; $('#trade').hidden = false; adminMod?.stop?.(); drawEquity();
 }

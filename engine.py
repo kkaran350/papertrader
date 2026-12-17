@@ -501,7 +501,7 @@ class Engine:
             if rows is None or time.time() - ts > 60:
                 rows = self.db.q("SELECT p.user_id, p.display_name, p.last_equity, p.start_cash, f.n FROM profiles p "
                                  "JOIN (SELECT user_id, COUNT(*) AS n FROM fills GROUP BY user_id) f ON f.user_id=p.user_id "
-                                 "WHERE p.on_leaderboard=1 AND p.last_equity IS NOT NULL")
+                                 "WHERE p.on_leaderboard=1 AND p.suspended=0 AND p.last_equity IS NOT NULL")
                 for r in rows: r["ret"] = (r["last_equity"] / r["start_cash"] - 1) * 100
                 rows.sort(key=lambda r: -r["ret"]); self._lb = (time.time(), rows)
         out = lambda i, r: {"rank": i + 1, "name": r["display_name"], "return_pct": round(r["ret"], 2),
