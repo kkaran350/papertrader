@@ -76,12 +76,30 @@ stocks (`derivs.py`). Contracts are traded in lots; quantity is lots × lot size
   only: writing options isn't open to investors in India. $0.65 per contract plus the currency
   conversion fee. Expired contracts settle at intrinsic value at 4 PM New York time.
 
+## Admin console
+Set `ADMIN_EMAILS` on Render to your own login email (comma-separate several). Those accounts,
+once their email is confirmed, get a **🛡 Admin** button (in the account menu on phones) that opens:
+- **Overview:** accounts, activity today, orders and trades, money across all accounts, charges,
+  sign-ups over 30 days, the most-traded symbols this week and server status.
+- **Users:** search by name or email, sort, and open any account to see its holdings, positions,
+  orders, trades, watchlist and equity curve (read-only).
+- **Actions:** add or remove virtual cash (with a note), rename, hide from the leaderboard, reset,
+  suspend (cancels open orders and blocks login; suspended accounts drop off the leaderboard) and
+  delete. Admins can't be suspended or deleted from the console.
+- **Audit log:** every admin action, who did it and when.
+
+## Using the site
+- **Ctrl K** (or **/**) opens the command palette: jump to any tab, search a stock and buy, sell
+  or watch it, switch theme.
+- With a stock selected, **B** buys and **S** sells.
+- Dark "terminal" theme by default; the moon button switches to light.
+
 ## Run locally (no accounts needed)
 ```bash
 pip install -r requirements.txt
 AUTH_MODE=dev MOCK=1 ANYTIME=1 python -m uvicorn app:app --port 8000
 ```
-Open http://localhost:8000 and log in with any email. `MOCK=1` uses fake prices and `ANYTIME=1` ignores market hours; drop both for real prices. On Windows `cmd`, set each variable first with `set AUTH_MODE=dev` and so on.
+Open http://localhost:8000 and log in with any email (add `ADMIN_EMAILS=you@x.com` and log in as that email to try the admin console). `MOCK=1` uses fake prices and `ANYTIME=1` ignores market hours; drop both for real prices. On Windows `cmd`, set each variable first with `set AUTH_MODE=dev` and so on.
 
 Tests: `pip install pytest && pytest -q tests` (add `TEST_PG_URL=postgresql://...` to also test on Postgres).
 
@@ -123,6 +141,7 @@ The server creates its tables on first start and turns on Row Level Security for
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Login (both are safe to expose to browsers) |
 | `SUPABASE_JWT_SECRET` | Only for projects on the legacy HS256 JWT secret |
 | `GOOGLE_LOGIN` | `1` shows "Continue with Google" (set up the Google provider in Supabase first). Off by default |
+| `ADMIN_EMAILS` | Comma-separated emails that get the admin console (must be confirmed logins) |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional, server-side only: deletes logins on account deletion |
 | `US_FX_FEE` | Currency conversion fee on US trades, as a fraction; default `0.005` (0.5%) |
 | `MOCK=1`, `ANYTIME=1` | Fake prices / ignore market hours (testing) |
