@@ -100,6 +100,13 @@ once their email is confirmed, get a **🛡 Admin** button (in the account menu 
 - **Live:** the latest candle moves with each price update; intraday bars are refetched every minute.
 - **Also:** candles or line view, a crosshair readout of OHLC, volume and indicator values, and full screen (Esc to leave).
 - Times are shown in exchange time: IST, or New York time for US stocks.
+- **Drawing tools** (strip beside the chart):
+  - **trend line**, **ray**, **horizontal level** (double-click to label it), **rectangle zone**, **Fibonacci retracement** and **text note**;
+  - eight colours;
+  - drag a drawing to move it, drag its end points to reshape it, **Del** to delete, ✕ to clear all, **Esc** to cancel.
+  - Drawings are anchored to time and price, so they keep their place across timeframes.
+  - They are saved to your account per stock (up to 150 per chart) and appear on all your devices.
+  - On phones, tap the two points.
 
 ## Signals (Indian stocks)
 The **⚡ Signals** tab ranks about 120 large NSE stocks, plus any NSE stocks on your watchlist, as

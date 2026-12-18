@@ -23,3 +23,32 @@ def test_fno_candles_have_real_ranges(monkeypatch, tmp_path):
         b = c.get(f"/api/candles?symbol={sym}&tf=15m", headers=ALICE).json()["bars"]
         assert len(b) > 100 and any(x["h"] > x["l"] for x in b)
         assert all(x["l"] <= min(x["o"], x["c"]) <= max(x["o"], x["c"]) <= x["h"] for x in b)
+
+def test_drawings_saved_per_user_and_stock(monkeypatch, tmp_path):
+    from test_admin import BOSS
+    c, app = client(monkeypatch, tmp_path)
+    items = [{"id": "a1", "type": "trend", "pts": [{"t": 1.7e9, "p": 100}, {"t": 1.71e9, "p": 120}], "color": "#ff0000"},
+             {"id": "a2", "type": "hline", "pts": [{"t": 1.7e9, "p": 110.5}]},
+             {"id": "a3", "type": "text", "pts": [{"t": 1.7e9, "p": 90}], "text": "breakout?"}]
+    assert c.put("/api/drawings", json={"symbol": "TCS", "items": items}).status_code == 401
+    r = c.put("/api/drawings", json={"symbol": "NSE:TCS", "items": items}, headers=ALICE)
+    assert r.status_code == 200 and r.json()["count"] == 3
+    got = c.get("/api/candles?symbol=TCS&tf=1D", headers=ALICE).json()["drawings"]
+    assert [d["id"] for d in got] == ["a1", "a2", "a3"] and got[1]["color"] == "#38bdf8" and got[2]["text"] == "breakout?"
+    assert c.get("/api/candles?symbol=INFY&tf=1D", headers=ALICE).json()["drawings"] == []      # per stock
+    assert c.get("/api/candles?symbol=TCS&tf=1D", headers=BOSS).json()["drawings"] == []        # per user
+    # replace, then clear
+    c.put("/api/drawings", json={"symbol": "TCS", "items": items[:1]}, headers=ALICE)
+    assert len(c.get("/api/candles?symbol=TCS&tf=5m", headers=ALICE).json()["drawings"]) == 1
+    c.put("/api/drawings", json={"symbol": "TCS", "items": []}, headers=ALICE)
+    assert c.get("/api/candles?symbol=TCS&tf=5m", headers=ALICE).json()["drawings"] == []
+    # bad input is refused
+    bad = [{**items[0], "type": "laser"}, {**items[0], "pts": items[0]["pts"][:1]}, {**items[1], "pts": items[0]["pts"]},
+           {**items[0], "color": "red"}, {**items[2], "text": "x" * 81}, {**items[0], "id": "<script>"}]
+    for b in bad: assert c.put("/api/drawings", json={"symbol": "TCS", "items": [b]}, headers=ALICE).status_code == 422, b
+    assert c.put("/api/drawings", json={"symbol": "TCS", "items": [items[1]] * 151}, headers=ALICE).status_code == 422
+    # deleting the account removes them
+    c.put("/api/drawings", json={"symbol": "TCS", "items": items}, headers=ALICE)
+    uid = app.eng.db.one("SELECT user_id FROM drawings")["user_id"]
+    app.eng.delete_user(uid)
+    assert app.eng.db.one("SELECT COUNT(*) AS n FROM drawings")["n"] == 0

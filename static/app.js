@@ -451,7 +451,7 @@ const chartView = () => `<div id="stk">${stockView()}</div><section class="fund"
 function stockView() {
   return `<div style="padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div><b style="font-size:18px" id="cs"></b> <span class="exch" id="cx"></span><div class="mut" id="cn" style="font-size:12.5px"></div><div class="num" style="font-size:24px;font-weight:720;letter-spacing:-.4px" id="cp"></div></div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${isIdx(sel) ? '' : `<button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button>`}</div></div>
-  <div class="prochart" id="cwrap"><div class="pctools" id="pctools">${pcTools()}</div><div class="pcleg"></div><div class="pcbox"></div></div></div>`;
+  <div class="prochart" id="cwrap"><div class="pctools" id="pctools">${pcTools()}</div><div class="pcleg"></div><div class="pcrow"><div class="pcdraw" role="toolbar" aria-label="Drawing tools"></div><div class="pcbox"></div></div></div></div>`;
 }
 function chartPrice() { const q = D.quotes[sel]; if (pchart && pchart.el.isConnected && pchart.o.symbol === sel && q) pchart.live(q.price); if ($('#cp')) $('#cp').innerHTML = q ? `${isIdx(sel) ? (sel === FXSYM ? '₹' : '') + num(q.price) : money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
 /* ---------- pro chart (static/prochart.js, loaded on first use) ---------- */
@@ -473,7 +473,7 @@ async function drawStock() {
   if (pchart && pchart.el === wrap && pchart.o.symbol === sel) { pchart.draw(true); return; }   // same chart, e.g. theme switched
   if (pchart) pchart.destroy();
   const pos = D && [...D.positions, ...D.holdings].find(r => r.symbol === sel), s = sel, loc = isUS(s) ? 'en-US' : 'en-IN';
-  pchart = new PC.ProChart(wrap, {api, symbol: s, fmt: v => num(v, 2, loc), avg: pos && pos.avg});
+  pchart = new PC.ProChart(wrap, {api, symbol: s, onError: m => toast(m, 'bad'), fmt: v => num(v, 2, loc), avg: pos && pos.avg});
   pchart.load();
 }
 /* ---------- financials, under the stock chart ---------- */
