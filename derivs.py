@@ -163,8 +163,8 @@ def fo_history(sym, und_hist, vix, now=None):
     c = parse(sym)
     out = []
     for p in und_hist:
-        px = theo(c, p["c"], vix, p["t"])[0]
-        out.append({"t": p["t"], "o": px, "h": px, "l": px, "c": round(_tick(px), 2), "v": 0})
+        o, a, b, cl = (round(_tick(theo(c, p[k], vix, p["t"])[0]), 2) for k in ("o", "h", "l", "c"))
+        out.append({"t": p["t"], "o": o, "h": max(o, a, b, cl), "l": min(o, a, b, cl), "c": cl, "v": 0})
     return out
 
 

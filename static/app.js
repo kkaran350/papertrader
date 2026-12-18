@@ -450,25 +450,31 @@ async function leaderboardView() {
 const chartView = () => `<div id="stk">${stockView()}</div><section class="fund" id="fund"></section>`;
 function stockView() {
   return `<div style="padding:14px 16px"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px"><div><b style="font-size:18px" id="cs"></b> <span class="exch" id="cx"></span><div class="mut" id="cn" style="font-size:12.5px"></div><div class="num" style="font-size:24px;font-weight:720;letter-spacing:-.4px" id="cp"></div></div>
-  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><div class="ranges">${['1D', '5D', '1M', '6M', '1Y'].map(r => `<button data-a="range" data-r="${r}" class="${r === range ? 'on' : ''}">${r}</button>`).join('')}</div>${isIdx(sel) ? '' : `<button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button>`}</div></div>
-  <div class="chartwrap" id="cwrap"><canvas id="sc" height="${isMobile() ? 240 : 320}"></canvas></div></div>`;
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${isIdx(sel) ? '' : `<button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button>`}</div></div>
+  <div class="prochart" id="cwrap"><div class="pctools" id="pctools">${pcTools()}</div><div class="pcleg"></div><div class="pcbox"></div></div></div>`;
 }
-function chartPrice() { const q = D.quotes[sel]; if ($('#cp')) $('#cp').innerHTML = q ? `${isIdx(sel) ? (sel === FXSYM ? '₹' : '') + num(q.price) : money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
+function chartPrice() { const q = D.quotes[sel]; if (pchart && pchart.el.isConnected && pchart.o.symbol === sel && q) pchart.live(q.price); if ($('#cp')) $('#cp').innerHTML = q ? `${isIdx(sel) ? (sel === FXSYM ? '₹' : '') + num(q.price) : money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
+/* ---------- pro chart (static/prochart.js, loaded on first use) ---------- */
+let PC = null, pchart = null;
+const pcPref = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+function pcTools() {
+  const tfv = pcPref('pt-tf', '5m'), ty = pcPref('pt-ctype', 'candles'), on = new Set(pcPref('pt-ind', ['vol', 'sma50']));
+  const IND = PC ? PC.INDICATORS : [];
+  return `<div class="ranges">${['1m', '5m', '15m', '1h', '1D', '1W'].map(t => `<button data-a="tf" data-v="${t}" class="${t === tfv ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <div class="ranges"><button data-a="ctype" data-v="candles" class="${ty === 'candles' ? 'on' : ''}" title="Candlesticks">🕯 Candles</button><button data-a="ctype" data-v="line" class="${ty === 'line' ? 'on' : ''}" title="Line">⌇ Line</button></div>
+    <div class="pcind"><button class="ghost" data-a="indmenu">ƒx Indicators${on.size ? ` <span class="c">${on.size}</span>` : ''}</button>
+      <div class="pcmenu" id="pcmenu" hidden>${IND.map(([k, l, c]) => `<label><input type="checkbox" data-a="ind" data-v="${k}" ${on.has(k) ? 'checked' : ''}><i style="background:${c || 'var(--muted)'}"></i>${l}</label>`).join('')}</div></div>
+    <button class="ghost pcfs" data-a="pcfull" title="Full screen">⛶</button>`;
+}
 async function drawStock() {
   if (!sel || !$('#cs')) return; $('#cs').innerHTML = disp(sel); $('#cx').textContent = exc(sel); $('#cn').textContent = fundCache[sel]?.d?.name || ''; chartPrice();
-  const wrap = $('#cwrap'); wrap.classList.add('loading');
-  const want = `${sel}|${range}`, s = sel, r = range; drawStock.want = want;
-  let h = [];
-  for (let k = 0; k < 2 && h.length < 2; k++) {          // Yahoo sometimes hiccups: try once more
-    try { h = await api(`/api/history?symbol=${encodeURIComponent(s)}&range=${r}`); } catch (e) { h = []; }
-    if (drawStock.want !== want) return;                  // user moved on to another stock or range
-    if (h.length < 2 && !k) await new Promise(ok => setTimeout(ok, 1200));
-  }
-  wrap.classList.remove('loading');
-  const cv = $('#sc'); if (!cv) return;
-  lineChart(cv, h.map(p => [p.t, p.c]), {fmt: v => isIdx(s) ? num(v) : money(s, v), timefmt: ['1D', '5D'].includes(r) ? tf : tfd,
-    empty: 'Chart unavailable right now. Tap a range to try again.'});
-  if (h.length >= 2) hover(cv);
+  const wrap = $('#cwrap'); if (!wrap) return;
+  if (!PC) { PC = await import('/static/prochart.js'); if ($('#pctools')) $('#pctools').innerHTML = pcTools(); }
+  if (pchart && pchart.el === wrap && pchart.o.symbol === sel) { pchart.draw(true); return; }   // same chart, e.g. theme switched
+  if (pchart) pchart.destroy();
+  const pos = D && [...D.positions, ...D.holdings].find(r => r.symbol === sel), s = sel, loc = isUS(s) ? 'en-US' : 'en-IN';
+  pchart = new PC.ProChart(wrap, {api, symbol: s, fmt: v => num(v, 2, loc), avg: pos && pos.avg});
+  pchart.load();
 }
 /* ---------- financials, under the stock chart ---------- */
 let fview = 'overview';
@@ -563,7 +569,7 @@ async function renderTabs() {
       catch (e) { if (tab === 'fno') { box.innerHTML = fnoControls() + empty('⚠️', 'Could not load the option chain', esc(e.message)); wireFno(); } }
     }
   }
-  else if (tab === 'chart') { if (!$('#sc') || box.dataset.sel !== sel) { box.innerHTML = chartView(); box.dataset.sel = sel; drawStock(); loadFund(sel); } else chartPrice(); }
+  else if (tab === 'chart') { if (!$('#cwrap') || box.dataset.sel !== sel) { box.innerHTML = chartView(); box.dataset.sel = sel; drawStock(); loadFund(sel); } else chartPrice(); }
   if (tab !== 'chart') box.dataset.sel = '';
   if (!['analytics', 'leaderboard', 'fno', 'signals'].includes(tab)) box.dataset.static = '';
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.nav === document.body.dataset.mview));
@@ -602,7 +608,7 @@ async function refresh(first, quiet) {
 }
 const viewOf = t => ({orders: 'orders', leaderboard: 'leaderboard', fno: 'fno'}[t] || 'portfolio');
 async function setTab(t, anchor) {
-  closeAdmin();
+  closeAdmin(); if ($('#cwrap.full')) pcFull(true);
   const bar = $('#tabs'), before = bar.getBoundingClientRect().top;
   const keep = () => { if (!anchor) return; const d = bar.getBoundingClientRect().top - before; if (Math.abs(d) > 1) window.scrollBy(0, d); };
   tab = t; document.body.dataset.mview = viewOf(t); const b = $('#tbl'); b.dataset.sel = ''; b.dataset.static = '';
@@ -712,11 +718,12 @@ async function exitPos(s, p) {
   toast(o.status === 'REJECTED' ? o.reason : `Exited ${bare(s)}`, o.status === 'REJECTED' ? 'bad' : 'good'); refresh();
 }
 $('#back').onclick = e => { if (e.target.id === 'back') closeModal(); };
-addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); $('#results').hidden = true; $('#menu').hidden = true; } });
+addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('#cwrap.full')) pcFull(true); closeModal(); $('#results').hidden = true; $('#menu').hidden = true; } });
 $('#umbtn').onclick = e => { e.stopPropagation(); $('#menu').hidden = !$('#menu').hidden; };
 document.addEventListener('click', async e => {
   if (!e.target.closest('.um')) $('#menu').hidden = true;
   if (!e.target.closest('.searchbox')) $('#results').hidden = true;
+  if (!e.target.closest('.pcind') && $('#pcmenu')) $('#pcmenu').hidden = true;
   if (!started) return;
   const nav = e.target.closest('[data-nav]'); if (nav) return setMView(nav.dataset.nav);
   const tb = e.target.closest('[data-tab]'); if (tb) return setTab(tb.dataset.tab, true);
@@ -734,7 +741,10 @@ document.addEventListener('click', async e => {
     else if (act === 'cancel') { await send('DELETE', '/api/order/' + a.dataset.id); toast('Order canceled'); refresh(); }
     else if (act === 'exit') exitPos(s, a.dataset.p);
     else if (act === 'exitall') { for (const p of D.positions) await exitPos(p.symbol, p.product); }
-    else if (act === 'range') { range = a.dataset.r; document.querySelectorAll('[data-a=range]').forEach(b => b.classList.toggle('on', b.dataset.r === range)); drawStock(); }
+    else if (act === 'tf' || act === 'ctype') { document.querySelectorAll(`[data-a=${act}]`).forEach(b => b.classList.toggle('on', b === a)); if (pchart) pchart.set(act === 'tf' ? 'tf' : 'type', a.dataset.v); }
+    else if (act === 'indmenu') { $('#pcmenu').hidden = !$('#pcmenu').hidden; }
+    else if (act === 'ind') { if (pchart) pchart.set('ind', a.dataset.v); const n = pchart ? pchart.on.size : 0; a.closest('.pcind').querySelector('[data-a=indmenu]').innerHTML = `ƒx Indicators${n ? ` <span class="c">${n}</span>` : ''}`; }
+    else if (act === 'pcfull') { pcFull(); }
     else if (act === 'fview') { fview = a.dataset.v; paintFund(sel); }
     else if (act === 'closem') closeModal();
     else if (act === 'add') { await post('/api/watchlist/' + encodeURIComponent(a.dataset.s)); $('#q').value = ''; $('#results').hidden = true; toast('Added to watchlist', 'good'); refresh(); }
@@ -759,7 +769,14 @@ $('#q').oninput = () => { clearTimeout(qt); qt = setTimeout(async () => {
 let rz, lastW = innerWidth;
 addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => {
   if (innerWidth === lastW) return; lastW = innerWidth;
-  drawEquity(); if (tab === 'chart' && $('#stk')) { $('#stk').innerHTML = stockView(); drawStock(); } }, 200); });
+  drawEquity(); }, 200); });                       // the pro chart resizes itself
+let pcSpot = null;
+function pcFull(off) {   // full screen: lift the chart out of its card (the card's blur would trap position:fixed)
+  const w = $('#cwrap'); if (!w) return; const on = off ? false : !w.classList.contains('full');
+  if (on) { pcSpot = document.createComment('chart'); w.before(pcSpot); document.body.append(w); }
+  else if (pcSpot) { pcSpot.replaceWith(w); pcSpot = null; }
+  w.classList.toggle('full', on); document.body.classList.toggle('pcfull', on); if (pchart) pchart.draw(true);
+}
 
 /* ---------- boot ---------- */
 if (sb) {

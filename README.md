@@ -88,6 +88,19 @@ once their email is confirmed, get a **🛡 Admin** button (in the account menu 
   delete. Admins can't be suspended or deleted from the console.
 - **Audit log:** every admin action, who did it and when.
 
+## Pro chart
+**Chart & financials** opens a candlestick chart built on TradingView's open-source
+[Lightweight Charts](https://github.com/tradingview/lightweight-charts). It is Apache 2.0, kept in
+`static/vendor/`, and loaded only when the chart opens.
+- **Timeframes:** 1m (last 5 days), 5m (1 month), 15m (60 days), 1h (1 year), 1D (5 years), 1W (10 years), from Yahoo.
+- **Indicators** (ƒx menu, remembered per browser):
+  - over the price: volume, SMA 20/50/200, EMA 9/21, Bollinger Bands, VWAP (intraday);
+  - in their own panels: RSI 14 and MACD.
+- **Your trades** show as arrows on the bar they happened in, with a dashed line at your average price.
+- **Live:** the latest candle moves with each price update; intraday bars are refetched every minute.
+- **Also:** candles or line view, a crosshair readout of OHLC, volume and indicator values, and full screen (Esc to leave).
+- Times are shown in exchange time: IST, or New York time for US stocks.
+
 ## Signals (Indian stocks)
 The **⚡ Signals** tab ranks about 120 large NSE stocks, plus any NSE stocks on your watchlist, as
 **best buys** and **best sells**. It uses simple, well-known rules on daily prices:

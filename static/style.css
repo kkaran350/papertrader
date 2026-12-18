@@ -558,3 +558,36 @@ body[data-page=admin] .bnav button.on{color:var(--muted);text-shadow:none}body[d
   .sigwl td[data-label=Reason]{grid-column:1/-1;justify-content:flex-start;text-align:left;color:var(--muted);font-size:13px}
   .sigwl td.actions{grid-column:1/-1}
 }
+/* ---------- pro chart ---------- */
+.prochart{position:relative;margin-top:10px;display:flex;flex-direction:column}
+.pctools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;position:relative;z-index:5}
+.pctools .ranges button{padding:5px 10px;font-size:12px}
+.pcind{position:relative}.pcind .c{font-size:10.5px;background:var(--accent);color:#04101f;border-radius:99px;padding:0 6px;margin-left:3px;font-weight:700}
+.prochart .ghost{padding:6px 11px;font-size:12.5px;background:var(--panel2);border:1px solid var(--line);color:var(--text);box-shadow:none}.prochart .ghost:hover{border-color:var(--accent)}
+.pcfs{margin-left:auto}
+.pcmenu{position:absolute;top:calc(100% + 6px);left:0;z-index:30;min-width:230px;padding:6px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow),var(--glow)}
+.pcmenu label{display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;cursor:pointer;font-size:13px}.pcmenu label:hover{background:var(--panel2)}
+.pcmenu i{width:12px;height:3px;border-radius:2px;flex:none}.pcmenu input{margin:0;accent-color:var(--accent)}
+.pcleg{display:flex;flex-wrap:wrap;gap:4px 12px;min-height:18px;margin:0 2px 6px;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.pcleg b{color:var(--text);font-weight:600}.pcleg .up{color:var(--up)}.pcleg .dn{color:var(--dn)}
+.pcbox{height:460px;position:relative}
+.prochart.loading .pcbox{opacity:.45;transition:opacity .2s}
+.pcempty{height:100%;display:grid;place-items:center;color:var(--muted);text-align:center;padding:20px}
+.prochart.full{position:fixed;inset:0;z-index:110;margin:0;padding:12px 14px;background:var(--bg)}
+.prochart.full .pcbox{height:auto;flex:1;min-height:0;overflow:hidden}
+body.pcfull{overflow:hidden}
+@media(max-width:900px){
+  .pcbox{height:340px}.pctools{gap:6px}.pctools .ranges button{padding:5px 8px}
+  .pcleg{font-size:10.5px;gap:2px 8px}
+  .pcind:has(.pcmenu:not([hidden])){flex-basis:100%;order:9}
+  .pcmenu{position:static;margin-top:6px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;box-shadow:none}
+  .pcmenu[hidden]{display:none}.pcmenu label{padding:7px 6px;font-size:12.5px;white-space:normal}
+}
+.pcmenu label{display:grid;grid-template-columns:16px 12px 1fr;justify-items:start;text-align:left;white-space:nowrap}
+.pcmenu input{width:auto;padding:0}
+/* the chart library lays itself out with a <table>: keep the site's table styles (phone "cards" etc.) off it */
+.pcbox table{display:table!important;border:0!important;margin:0!important;background:none!important}
+.pcbox tbody{display:table-row-group!important}
+.pcbox tr{display:table-row!important;padding:0!important;border:0!important;background:none!important}
+.pcbox td{width:auto;display:table-cell!important;padding:0!important;border:0!important;text-align:left!important;background:none!important}
+.pcbox td:before{content:none!important}
