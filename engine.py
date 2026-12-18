@@ -1,5 +1,5 @@
 """Multi-user paper trading engine. Every method that touches account data takes a user_id."""
-import time, threading
+import json, time, threading
 from datetime import datetime, timedelta, time as dtime
 from zoneinfo import ZoneInfo
 import holidays
@@ -372,6 +372,20 @@ class Engine:
         with self.db.tx() as t:
             t.x("DELETE FROM snapshots WHERE kind='I' AND ts<?", (time.time() - INTRADAY_KEEP_DAYS * 86400,))
 
+    # ---------- chart drawings (lines, levels, notes), one list per stock ----------
+    def drawings(self, uid, symbol):
+        row = self.db.one("SELECT data FROM drawings WHERE user_id=? AND symbol=?", (uid, symbol))
+        return json.loads(row["data"]) if row else []
+
+    def save_drawings(self, uid, symbol, items):
+        with self.db.tx() as t:
+            if not items: t.x("DELETE FROM drawings WHERE user_id=? AND symbol=?", (uid, symbol)); return
+            if not t.val("SELECT COUNT(*) AS n FROM drawings WHERE user_id=? AND symbol=?", (uid, symbol)) and \
+                    t.val("SELECT COUNT(*) AS n FROM drawings WHERE user_id=?", (uid,)) >= 300:
+                raise Rejected("You have drawings on 300 charts already. Clear some first.")
+            t.x("INSERT INTO drawings VALUES(?,?,?,?) ON CONFLICT(user_id, symbol) DO UPDATE SET data=excluded.data, ts=excluded.ts",
+                (uid, symbol, json.dumps(items, separators=(",", ":")), time.time()))
+
     # ---------- watchlist ----------
     def wl_add(self, uid, symbol):
         y = to_yahoo(symbol)
@@ -521,6 +535,6 @@ class Engine:
 
     def delete_user(self, uid):
         with self.db.tx() as t:
-            for tb in ("positions", "orders", "fills", "snapshots", "watchlist", "profiles"):
+            for tb in ("positions", "orders", "fills", "snapshots", "watchlist", "drawings", "profiles"):
                 t.x(f"DELETE FROM {tb} WHERE user_id=?", (uid,))
         self._seen.pop(uid, None); self._lb = (0, None)

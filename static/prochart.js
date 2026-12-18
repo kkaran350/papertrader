@@ -2,6 +2,7 @@
    Built on TradingView's open-source Lightweight Charts (Apache 2.0, static/vendor). Loaded on demand. */
 import {createChart, CandlestickSeries, LineSeries, AreaSeries, HistogramSeries, createSeriesMarkers, CrosshairMode, LineStyle}
   from '/static/vendor/lightweight-charts.mjs';
+import {DrawLayer} from '/static/draw.js';
 
 export const TFS = ['1m', '5m', '15m', '1h', '1D', '1W'];
 const STEP = {'1m': 60, '5m': 300, '15m': 900, '1h': 3600, '1D': 86400, '1W': 604800};
@@ -44,6 +45,14 @@ export class ProChart {
   constructor(el, opts) {
     this.el = el; this.o = opts; this.tf = store.get('pt-tf', '5m'); this.type = store.get('pt-ctype', 'candles');
     this.on = new Set(store.get('pt-ind', ['vol', 'sma50'])); this.data = null; this.gen = 0;
+    this.layer = new DrawLayer(el.querySelector('.pcbox'), el.querySelector('.pcdraw'), {fmt: opts.fmt, onChange: items => this.saveDrawings(items),
+      confirm: m => confirm(m), ask: (m, v) => prompt(m, v)});
+  }
+  saveDrawings(items) {                          // saved to your account a moment after the last change
+    clearTimeout(this.saveT); const sym = this.o.symbol;
+    this.saveNow = () => { this.saveNow = null; return this.o.api('/api/drawings', {quiet: true, method: 'PUT', keepalive: true, headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({symbol: sym, items})}).catch(e => this.o.onError && this.o.onError('Drawings not saved: ' + e.message)); };
+    this.saveT = setTimeout(() => this.saveNow && this.saveNow(), 600);
   }
   set(k, v) {
     if (k === 'tf') { this.tf = v; store.set('pt-tf', v); return this.load(); }
@@ -60,15 +69,17 @@ export class ProChart {
       if (!(d && d.bars.length > 1) && !k) await new Promise(r => setTimeout(r, 1200));
     }
     this.el.classList.remove('loading');
-    this.data = d && d.bars.length > 1 ? d : null; this.fetched = Date.now(); this.draw();
+    this.data = d && d.bars.length > 1 ? d : null; this.fetched = Date.now();
+    if (d && !this.drawLoaded) { this.layer.items = d.drawings || []; this.drawLoaded = true; this.layer.renderBar(); }
+    this.draw();
   }
-  destroy() { this.gen++; if (this.chart) this.chart.remove(); this.chart = null; }
+  destroy() { this.gen++; clearTimeout(this.saveT); if (this.saveNow) this.saveNow(); this.layer.detach(); if (this.chart) this.chart.remove(); this.chart = null; }
 
   draw(keepRange) {
     const range = keepRange && this.chart ? this.chart.timeScale().getVisibleLogicalRange() : null;
     if (this.chart) { this.chart.remove(); this.chart = null; }
     const box = this.el.querySelector('.pcbox'); box.innerHTML = '';
-    if (!this.data) { box.innerHTML = `<div class="pcempty">Chart unavailable right now. Pick a timeframe to try again.</div>`; return; }
+    if (!this.data) { this.layer.detach(); box.innerHTML = `<div class="pcempty">Chart unavailable right now. Pick a timeframe to try again.</div>`; return; }
     const up = css('--up'), dn = css('--dn'), text = css('--muted'), line = css('--line'), intraday = STEP[this.tf] < 86400;
     const shift = zoneShift(this.data.tz), T = t => t + shift(t);
     const bars = this.data.bars, closes = bars.map(b => b.c), times = bars.map(b => T(b.t));
@@ -86,6 +97,7 @@ export class ProChart {
     main.setData(this.type === 'line' ? bars.map((b, i) => ({time: times[i], value: b.c}))
       : bars.map((b, i) => ({time: times[i], open: b.o, high: b.h, low: b.l, close: b.c})));
     this.main = main; this.T = T; this.series = {};
+    this.layer.attach(chart, main, bars.map(b => b.t), STEP[this.tf]);
     if (this.on.has('vol')) main.priceScale().applyOptions({scaleMargins: {top: 0.08, bottom: 0.22}});   // leave room for volume
     const add = (key, type, opts, pane = 0) => (this.series[key] = chart.addSeries(type, {lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false, ...opts}, pane));
     const put = (s, vals) => s.setData(vals.map((v, i) => v === null ? {time: times[i]} : {time: times[i], value: v}));

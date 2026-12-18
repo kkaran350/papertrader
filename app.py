@@ -162,8 +162,31 @@ def candles(symbol: str, tf: str = "1D", u=Depends(user)):
     except HTTPException: raise
     except Exception: bars = []
     fills = eng.db.q("SELECT side, ts, qty, price FROM fills WHERE user_id=? AND symbol=? ORDER BY ts DESC LIMIT 300", (u["id"], s))
-    return {"symbol": s, "tf": tf, "bars": bars, "fills": fills[::-1],
+    return {"symbol": s, "tf": tf, "bars": bars, "fills": fills[::-1], "drawings": eng.drawings(u["id"], s),
             "tz": "America/New_York" if s.endswith((".US", ".OP")) else "Asia/Kolkata"}
+class Point(BaseModel):
+    t: float = Field(ge=0, le=4e9); p: float = Field(ge=-1e9, le=1e12)
+class Drawing(BaseModel):
+    id: str = Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
+    type: str = Field(pattern=r"^(trend|ray|hline|rect|fib|text)$")
+    pts: list[Point] = Field(min_length=1, max_length=2)
+    color: str = Field(default="#38bdf8", pattern=r"^#[0-9a-fA-F]{6}$")
+    text: str = Field(default="", max_length=80)
+    @field_validator("pts")
+    @classmethod
+    def enough_points(cls, v, info):
+        need = 1 if info.data.get("type") in ("hline", "text") else 2
+        if len(v) != need: raise ValueError(f"{info.data.get('type')} needs {need} point(s)")
+        return v
+class Drawings(BaseModel):
+    symbol: str; items: list[Drawing] = Field(max_length=150)
+@app.put("/api/drawings")
+def put_drawings(d: Drawings, u=Depends(user)):
+    limit(("draw", u["id"]), 60)
+    s = to_yahoo(check_symbol(d.symbol))
+    try: eng.save_drawings(u["id"], s, [x.model_dump() for x in d.items])
+    except Rejected as e: raise HTTPException(400, str(e))
+    return {"ok": True, "count": len(d.items)}
 @app.get("/api/history")
 def history(symbol: str, range: str = "1D", u=Depends(user)):
     limit(("q", u["id"]), 60)

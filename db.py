@@ -33,11 +33,13 @@ CREATE TABLE IF NOT EXISTS watchlist(
 CREATE TABLE IF NOT EXISTS snapshots(
     user_id TEXT NOT NULL, ts DOUBLE PRECISION NOT NULL, equity DOUBLE PRECISION, kind TEXT);
 CREATE INDEX IF NOT EXISTS snapshots_user ON snapshots(user_id, ts);
+CREATE TABLE IF NOT EXISTS drawings(
+    user_id TEXT NOT NULL, symbol TEXT NOT NULL, data TEXT NOT NULL, ts DOUBLE PRECISION, PRIMARY KEY(user_id, symbol));
 CREATE TABLE IF NOT EXISTS admin_log(
     id {ID}, ts DOUBLE PRECISION, admin TEXT, action TEXT, target TEXT, detail TEXT);
 """
 
-TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots", "admin_log")
+TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots", "admin_log", "drawings")
 
 # Columns added after the first release. Databases created earlier get them on startup.
 # fx: rupees per unit of the stock's currency (1 for Indian stocks; the dollar rate for US stocks).

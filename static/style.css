@@ -591,3 +591,26 @@ body.pcfull{overflow:hidden}
 .pcbox tr{display:table-row!important;padding:0!important;border:0!important;background:none!important}
 .pcbox td{width:auto;display:table-cell!important;padding:0!important;border:0!important;text-align:left!important;background:none!important}
 .pcbox td:before{content:none!important}
+/* ---------- drawing tools ---------- */
+.pcrow{display:flex;gap:8px;min-height:0}
+.pcrow .pcbox{flex:1;min-width:0}
+.pcdraw{position:relative;display:flex;flex-direction:column;gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);align-self:flex-start}
+.pcdraw button{width:34px;height:34px;padding:0;display:grid;place-items:center;border-radius:9px;background:none;border:1px solid transparent;color:var(--muted);box-shadow:none}
+.pcdraw button:hover:not(:disabled){color:var(--text);background:var(--panel)}
+.pcdraw button.on{color:var(--text);background:var(--grad);border-color:transparent;box-shadow:0 0 12px color-mix(in srgb,var(--accent) 35%,transparent)}
+.pcdraw button:disabled{opacity:.35;cursor:default}
+.pcdraw .dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.pcdraw .dsep{height:1px;background:var(--line);margin:2px 4px}
+.dcolors{position:absolute;left:calc(100% + 6px);top:240px;z-index:20;display:grid;grid-template-columns:repeat(4,22px);gap:6px;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.dcolors[hidden]{display:none}
+.dcolors button{width:22px;height:22px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.pcbox.drawing{cursor:crosshair;touch-action:none}
+.prochart.full .pcrow{flex:1}
+.prochart.full .pcrow .pcbox{height:auto}
+@media(max-width:900px){
+  .pcrow{flex-direction:column;gap:6px}.pcrow .pcbox{flex:none}.prochart.full .pcrow .pcbox{flex:1;min-height:0}
+  .pcdraw{flex-direction:row;flex-wrap:wrap;align-self:stretch;border-radius:10px}
+  .pcdraw button{flex:none}
+  .pcdraw .dsep{width:1px;height:auto;margin:4px 2px}
+  .dcolors{position:static;display:flex;gap:6px;padding:4px 6px;border:0;background:none;box-shadow:none;align-items:center}
+}
