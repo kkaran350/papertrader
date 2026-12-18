@@ -1,6 +1,6 @@
 /* PaperTrader service worker: keeps the app's own files in the browser so the page opens instantly,
    even while the free server is waking up. Live data (/api/...) is never cached here. */
-const CACHE = 'pt-shell-v14';
+const CACHE = 'pt-shell-v15';
 const SHELL = ['/', '/static/app.js', '/static/style.css', '/api/config', '/manifest.webmanifest', '/static/icon-192.png'];
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
