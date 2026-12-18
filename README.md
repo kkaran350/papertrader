@@ -88,6 +88,23 @@ once their email is confirmed, get a **🛡 Admin** button (in the account menu 
   delete. Admins can't be suspended or deleted from the console.
 - **Audit log:** every admin action, who did it and when.
 
+## Signals (Indian stocks)
+The **⚡ Signals** tab ranks about 120 large NSE stocks, plus any NSE stocks on your watchlist, as
+**best buys** and **best sells**. It uses simple, well-known rules on daily prices:
+- **Trend** (±2): price against its 50- and 200-day averages.
+- **Golden/death cross** (±2).
+- **RSI** below 30 or above 70 (±2).
+- **50-day crossover**, **MACD turn**, **52-week high/low**, **1-month move over 8%** and **volume spike** (±1 each).
+
+A score of +3 or more is a buy signal; −3 or less is a sell signal. Each card lists the rules that fired.
+
+**Did these signals work?** It back-tests the same rules over the last ~2 years and shows how stocks
+did in the 10 trading days after each buy or sell signal, compared with any stock on any day, overall
+and rule by rule. Expect modest or even negative results: these are learning tools, not tips.
+
+Two years of daily prices come from one Yahoo request per 60 stocks. Scores are recomputed at most
+every 15 minutes in the background. US stocks can be added later in `signals.py`.
+
 ## Using the site
 - **Ctrl K** (or **/**) opens the command palette: jump to any tab, search a stock and buy, sell
   or watch it, switch theme.

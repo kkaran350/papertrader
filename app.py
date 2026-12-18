@@ -16,6 +16,7 @@ import fundamentals as fund
 from data import INDICES
 import derivs
 from admin import Admin, is_admin
+import signals as sig
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
@@ -27,6 +28,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9 _.\-]{3,24}$")
 db = DB()
 eng = Engine(get_provider(), db, enforce_hours=os.getenv("ANYTIME") != "1")
 adm = Admin(eng)
+signals = sig.Signals()
+_warm = threading.Timer(20, lambda: signals._ensure(sig.UNIVERSE, wait=False)); _warm.daemon = True; _warm.start()   # warm up in the background
 app = FastAPI(title="NSE/BSE Paper Trader", docs_url=None, redoc_url=None)
 if auth.MODE == "dev": print("WARNING: AUTH_MODE=dev - anyone can log in as anyone. Local use only.")
 
@@ -142,6 +145,13 @@ def quote(symbol: str, u=Depends(user)):
     try: return eng.p.quote(check_symbol(symbol))
     except HTTPException: raise
     except Exception: raise HTTPException(404, f"No price for {symbol}")
+@app.get("/api/signals")
+def get_signals(u=Depends(user)):
+    """Best buys and sells among large Indian stocks plus the user's watchlist (educational, rule-based)."""
+    limit(("sig", u["id"]), 20)
+    wl = [r["symbol"] for r in eng.db.q("SELECT symbol FROM watchlist WHERE user_id=?", (u["id"],))]
+    try: return signals.get(wl)
+    except Exception as e: raise HTTPException(503, str(e))
 @app.get("/api/history")
 def history(symbol: str, range: str = "1D", u=Depends(user)):
     limit(("q", u["id"]), 60)
