@@ -8,6 +8,10 @@ INDICES = {"^NSEI": "NIFTY 50", "^BSESN": "SENSEX", "^NSEBANK": "BANK NIFTY",
            "^GSPC": "S&P 500", "^IXIC": "NASDAQ", "^DJI": "DOW", FX: "USD/INR"}
 US_INDICES = ("^GSPC", "^IXIC", "^DJI")
 RANGES = {"1D": ("1d", "5m"), "5D": ("5d", "15m"), "1M": ("1mo", "1d"), "6M": ("6mo", "1d"), "1Y": ("1y", "1d")}
+# Candle timeframes for the pro chart: bar size -> how far back (Yahoo keeps 1m bars 7 days, 5m/15m 60 days, 1h 2 years)
+TIMEFRAMES = {"1m": ("5d", "1m"), "5m": ("1mo", "5m"), "15m": ("60d", "15m"), "1h": ("1y", "1h"), "1D": ("5y", "1d"), "1W": ("10y", "1wk")}
+TF_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1D": 86400, "1W": 604800}
+RANGES.update({"tf:" + k: v for k, v in TIMEFRAMES.items()})
 
 def to_yahoo(sym: str) -> str:
     """Our name for a stock: 'NSE:RELIANCE' -> 'RELIANCE.NS', 'BSE:TCS' -> 'TCS.BO', 'US:AAPL' -> 'AAPL.US'.
@@ -199,12 +203,16 @@ class MockProvider(Provider):
             return {"symbol": y, "price": round(d["p"], 2), "prev_close": round(d["prev"], 2),
                     "open": round(d["open"], 2), "high": round(d["high"], 2), "low": round(d["low"], 2), "ts": time.time()}
     def history(self, sym, rng="1D"):
-        n = {"1D": 75, "5D": 130, "1M": 22, "6M": 125, "1Y": 250}[rng]; step = {"1D": 300, "5D": 900}.get(rng, 86400)
-        px = self.quote(sym)["price"]; pts = []; now = int(time.time())
+        if rng.startswith("tf:"):
+            step = TF_SECONDS[rng[3:]]; n = 600 if step < 86400 else 500 if step == 86400 else 260
+        else:
+            n = {"1D": 75, "5D": 130, "1M": 22, "6M": 125, "1Y": 250}[rng]; step = {"1D": 300, "5D": 900}.get(rng, 86400)
+        px = self.quote(sym)["price"]; pts = []; now = int(time.time()) // step * step
+        rnd = random.Random(f"{sym}{rng}"); c = px                # walk backwards from today's price
         for k in range(n):
-            o = px * random.uniform(0.99, 1.01); c = o * random.uniform(0.995, 1.005)
-            pts.append({"t": now - (n - k) * step, "o": o, "h": max(o, c) * 1.002, "l": min(o, c) * 0.998, "c": c, "v": random.randint(10000, 1000000)})
-        pts[-1]["c"] = px
+            o = c * (1 + rnd.gauss(0, 0.006)); h, l = max(o, c) * (1 + abs(rnd.gauss(0, .003))), min(o, c) * (1 - abs(rnd.gauss(0, .003)))
+            pts.append({"t": now - k * step, "o": o, "h": h, "l": l, "c": c, "v": rnd.randint(10000, 1000000)}); c = o
+        pts.reverse(); pts[-1]["c"] = px
         return pts
 
 class WithDerivs:

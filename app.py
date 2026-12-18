@@ -13,7 +13,7 @@ from db import DB
 from engine import Engine, Rejected, IST, market_open, today_ist
 from symbols import search as sym_search, name_of
 import fundamentals as fund
-from data import INDICES
+from data import INDICES, TIMEFRAMES
 import derivs
 from admin import Admin, is_admin
 import signals as sig
@@ -152,6 +152,18 @@ def get_signals(u=Depends(user)):
     wl = [r["symbol"] for r in eng.db.q("SELECT symbol FROM watchlist WHERE user_id=?", (u["id"],))]
     try: return signals.get(wl)
     except Exception as e: raise HTTPException(503, str(e))
+@app.get("/api/candles")
+def candles(symbol: str, tf: str = "1D", u=Depends(user)):
+    """OHLC bars for the pro chart, plus this user's own trades in the symbol (shown as arrows)."""
+    limit(("q", u["id"]), 60)
+    if tf not in TIMEFRAMES: raise HTTPException(400, "Bad timeframe")
+    s = to_yahoo(check_symbol(symbol))
+    try: bars = eng.p.history(s, "tf:" + tf)
+    except HTTPException: raise
+    except Exception: bars = []
+    fills = eng.db.q("SELECT side, ts, qty, price FROM fills WHERE user_id=? AND symbol=? ORDER BY ts DESC LIMIT 300", (u["id"], s))
+    return {"symbol": s, "tf": tf, "bars": bars, "fills": fills[::-1],
+            "tz": "America/New_York" if s.endswith((".US", ".OP")) else "Asia/Kolkata"}
 @app.get("/api/history")
 def history(symbol: str, range: str = "1D", u=Depends(user)):
     limit(("q", u["id"]), 60)
