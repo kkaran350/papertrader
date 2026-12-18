@@ -381,10 +381,10 @@ async function analyticsView() {
 }
 /* ---------- signals: rule-based best buys and sells (Indian stocks) ---------- */
 const pc = (v, d = 2) => v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${num(v, d)}%`;
-function sigCard(r, side) {
+function sigCard(r, side, pos = '', more = false) {
   const chips = r.reasons.map(x => `<span class="schip ${x.pts > 0 ? 'up' : 'dn'}">${x.pts > 0 ? '▲' : '▼'} ${esc(x.text)}</span>`).join('');
   const w = Math.min(100, Math.abs(r.score) * 12);
-  return `<div class="sig ${side}">
+  return `<div class="sig ${side}${more ? ' more' : ''}" ${pos}>
     <div class="sigtop"><button class="sigsym" data-a="chart" data-s="${esc(r.symbol)}"><b>${disp(r.symbol)}</b><small>${esc(r.name)}</small></button>
       <div class="sigpx"><span class="num">${inr(r.price)}</span><small class="num ${sgn(r.chg_pct)}">${pc(r.chg_pct)}</small></div></div>
     <div class="sigscore"><span class="spill ${side}">${r.score > 0 ? '+' : ''}${r.score}</span><span class="sbar"><i style="width:${w}%"></i></span><small>RSI ${num(r.rsi, 0)} · 1M ${pc(r.m1, 1)}</small></div>
@@ -415,7 +415,12 @@ function sigTrack(t) {
 let sigData = null;
 async function signalsView() {
   const d = sigData = await api('/api/signals'), t = d.thresholds;
-  const col = (side, list, title, none) => `<div class="sigcol ${side}"><h3>${title} <small>${side === 'buy' ? d.counts.buy : d.counts.sell} of ${d.counts.scanned}</small></h3>${list.length ? list.map(r => sigCard(r, side)).join('') + (list.length > 6 ? `<button class="sigmore" data-a="sigmore">Show ${list.length - 6} more</button>` : '') : empty(side === 'buy' ? '🌤️' : '🌧️', none, '')}</div>`;
+  // One grid for both sides: the n-th buy and n-th sell share a row, so the two columns line up
+  const at = (c, r, o) => `style="--c:${c};--r:${r};--o:${o}"`, SHOW = 6;
+  const col = (side, list, title, none) => { const c = side === 'buy' ? 1 : 2, o = side === 'buy' ? 0 : 2;
+    return `<h3 class="sigh" ${at(c, 1, o)}>${title} <small>${side === 'buy' ? d.counts.buy : d.counts.sell} of ${d.counts.scanned}</small></h3>` +
+      (list.length ? list.map((r, i) => sigCard(r, side, at(c, i + 2, o + 1), i >= SHOW)).join('') : `<div class="sigempty" ${at(c, 2, o + 1)}>${empty(side === 'buy' ? '🌤️' : '🌧️', none, '')}</div>`); };
+  const extra = Math.max(d.buy.length, d.sell.length) - SHOW;
   const when = d.as_of ? new Date(d.as_of * 1000).toLocaleTimeString('en-IN', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata'}) + ' IST' : '';
   const wl = d.watch.length ? `<div class="sigwl"><h3>Your watchlist</h3><div class="tw"><table><thead><tr><th>Stock</th><th>Score</th><th>Strongest reason</th><th></th></tr></thead><tbody>${d.watch.map(r => `<tr>
       ${td('Stock', `<button class="linkish" data-a="chart" data-s="${esc(r.symbol)}"><b>${disp(r.symbol)}</b></button>`)}
@@ -424,6 +429,7 @@ async function signalsView() {
       ${td('', `<button class="mini b" data-a="buy" data-s="${esc(r.symbol)}">Buy</button> <button class="mini s" data-a="sell" data-s="${esc(r.symbol)}">Sell</button>`, 'actions')}</tr>`).join('')}</tbody></table></div></div>` : '';
   return `<div class="sighead"><div><b>⚡ Signals</b> <span class="muted">· ${d.counts.scanned} large NSE stocks${d.watch.length ? ' + your watchlist' : ''}, daily prices${when ? ' · updated ' + when : ''}</span></div><span class="edu">Educational · rule-based · not advice</span></div>
     <div class="sigcols">${col('buy', d.buy, '🟢 Best buys', 'No stock scores +' + t.buy + ' or more right now.')}${col('sell', d.sell, '🔴 Best sells', 'No stock scores ' + t.sell + ' or less right now.')}</div>
+    ${extra > 0 ? `<div class="sigmorebox"><button class="sigmore" data-a="sigmore" data-n="${extra}">Show more signals</button></div>` : ''}
     ${wl}${sigTrack(d.track)}
     <details class="sighow"><summary>How the score works</summary><ul>
       <li><b>Trend ±2:</b> price above both its 50- and 200-day averages, with the 50 above the 200 (or the reverse).</li>
@@ -718,7 +724,7 @@ document.addEventListener('click', async e => {
   if (row && !a) { if (isMobile()) return openSheet(row.dataset.s); sel = row.dataset.s; renderWL(); return setTab('chart'); }
   if (!a) return; const act = a.dataset.a, s = a.dataset.s || (row && row.dataset.s);
   try {
-    if (act === 'sigmore') { const c = a.closest('.sigcol'); c.classList.toggle('all'); a.textContent = c.classList.contains('all') ? 'Show fewer' : `Show ${c.querySelectorAll('.sig').length - 6} more`; return; }
+    if (act === 'sigmore') { const g = $('.sigcols'); g.classList.toggle('all'); a.textContent = g.classList.contains('all') ? 'Show fewer' : 'Show more signals'; return; }
     if (act === 'fnou') { fno.u = a.dataset.v; if (fno.u.startsWith('US:')) fno.us = fno.u.slice(3); fno.exp = ''; fno.dirty = true; return renderTabs(); }
     if (act === 'buy') openTicket(s, 'BUY', a.dataset.p, +a.dataset.px || 0);
     else if (act === 'sell') openTicket(s, 'SELL', a.dataset.p, +a.dataset.px || 0);
