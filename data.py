@@ -38,6 +38,7 @@ class Provider:
             for s, q in ex.map(one, list(syms)):
                 if q: out[s] = q
         return out
+    def refresh(self, syms): return self.quotes(syms)     # prices fetched now, whatever their age
 
 class YahooProvider(Provider):
     """Free, unofficial, typically delayed. Fine for learning.
@@ -69,7 +70,8 @@ class YahooProvider(Provider):
                 g = lambda k: float(m[k]) if m.get(k) else None
                 out[r["symbol"].upper()] = {"symbol": r["symbol"].upper(), "price": price, "prev_close": prev, "open": None,
                                             "high": g("regularMarketDayHigh") or price, "low": g("regularMarketDayLow") or price,
-                                            "w52_high": g("fiftyTwoWeekHigh"), "w52_low": g("fiftyTwoWeekLow"), "ts": now}
+                                            "w52_high": g("fiftyTwoWeekHigh"), "w52_low": g("fiftyTwoWeekLow"), "ts": now,
+                                            "mt": int(m["regularMarketTime"]) if m.get("regularMarketTime") else None}  # exchange's last-trade time
             except (KeyError, IndexError, TypeError, ValueError):
                 continue
         return out
@@ -84,32 +86,38 @@ class YahooProvider(Provider):
         return {"symbol": y, "price": price, "prev_close": g("previous_close", price), "open": g("open", price),
                 "high": g("day_high", price), "low": g("day_low", price), "ts": time.time()}
 
-    def _fetch(self, ys):
+    def _fetch(self, ys, fallback=True):
         """Fresh prices for these symbols (ours, e.g. AAPL.US), stored in the cache. Missing ones are left out.
         Yahoo's BSE prices are about 15 minutes late, so a BSE listing whose company is also on NSE is
         given the live NSE price (see _bse_live)."""
         ys = list(ys)
         twins = {s: nse_twin(s) for s in ys if s.endswith(".BO")}
         twins = {b: n for b, n in twins.items() if n}
-        got = self._fetch_raw(ys + [n for n in twins.values() if n not in ys])
+        got = self._fetch_raw(ys + [n for n in twins.values() if n not in ys], fallback)
         for s in ys:
             if s.endswith(".BO") and s in got: got[s] = _bse_live(got[s], got.get(twins.get(s)))
         with self.lock: self.cache.update(got)
         return got
 
-    def _fetch_raw(self, ys):
-        got = {}
+    def _fetch_raw(self, ys, fallback=True):
+        got, failed = {}, 0
         for i in range(0, len(ys), 20):
             chunk = {yahoo_symbol(s): s for s in ys[i:i + 20]}
             try: res = self._spark(list(chunk))
             except Exception:
-                res = {}
+                res = {}; failed += 1
+                if not fallback: continue       # the live loop backs off instead of firing one request per stock
                 for y in chunk:
                     try: res[y] = self._fast(y)
                     except Exception: pass
             for y, q in res.items():
                 if y in chunk: got[chunk[y]] = {**q, "symbol": chunk[y]}
+        if ys and failed and not fallback and not got: raise RuntimeError("price source unavailable")
         return got
+
+    def refresh(self, syms):
+        """Fetch these prices now, whatever their age (the live loop, see live.py). Raises if Yahoo refused."""
+        return self._fetch({to_yahoo(s) for s in syms}, fallback=False)
 
     def _refresh_later(self, ys):
         with self.lock:
@@ -201,7 +209,7 @@ class MockProvider(Provider):
             d = self.s[y]; d["p"] = max(1, d["p"] * (1 + random.uniform(-0.0015, 0.0015)))
             d["high"], d["low"] = max(d["high"], d["p"]), min(d["low"], d["p"])
             return {"symbol": y, "price": round(d["p"], 2), "prev_close": round(d["prev"], 2),
-                    "open": round(d["open"], 2), "high": round(d["high"], 2), "low": round(d["low"], 2), "ts": time.time()}
+                    "open": round(d["open"], 2), "high": round(d["high"], 2), "low": round(d["low"], 2), "ts": time.time(), "mt": int(time.time())}
     def history(self, sym, rng="1D"):
         if rng.startswith("tf:"):
             step = TF_SECONDS[rng[3:]]; n = 600 if step < 86400 else 500 if step == 86400 else 260
@@ -215,24 +223,32 @@ class MockProvider(Provider):
         pts.reverse(); pts[-1]["c"] = px
         return pts
 
+def _expand_fo(ys):
+    """Our symbols -> what must be fetched: F&O contracts are priced from their index and India VIX."""
+    import derivs
+    fo = {s for s in ys if s.endswith(".FO")}; need = set(ys) - fo
+    cs = [derivs.parse(s) for s in fo]
+    if fo: need |= {c["index"] for c in cs if c} | {derivs.VIX}
+    return fo, need
+
 class WithDerivs:
     """Adds Indian F&O to a provider. Those contracts are simulated (see derivs.py): each is priced from its
     index and India VIX, fetched in the same batch as everything else. US options are ordinary Yahoo symbols."""
     def __init__(self, base): self.base = base
     def __getattr__(self, k): return getattr(self.base, k)
 
-    def quotes(self, syms):
+    def quotes(self, syms, _get=None):
         import derivs
-        ys = {to_yahoo(s) for s in syms}; fo = {s for s in ys if s.endswith(".FO")}
-        need = ys - fo
-        cs = {s: derivs.parse(s) for s in fo}
-        if fo: need |= {c["index"] for c in cs.values() if c} | {derivs.VIX}
-        q = self.base.quotes(need) if need else {}
+        ys = {to_yahoo(s) for s in syms}; fo, need = _expand_fo(ys)
+        q = dict((_get or self.base.quotes)(need)) if need else {}
         now = time.time()
         for s in fo:
             v = derivs.fo_quote(s, q, now)
             if v: q[s] = v
         return {k: v for k, v in q.items() if k in ys}
+
+    def refresh(self, syms):
+        return self.quotes(syms, getattr(self.base, "refresh", self.base.quotes))
 
     def quote(self, sym):
         y = to_yahoo(sym)

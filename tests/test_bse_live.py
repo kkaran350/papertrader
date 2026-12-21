@@ -11,7 +11,7 @@ def test_twin():
 def test_fetch_uses_nse_price(monkeypatch):
     p = data.YahooProvider()
     asked = []
-    def raw(ys):
+    def raw(ys, fallback=True):
         asked.append(sorted(ys))
         return {"TCS.BO": q("TCS.BO", 2580.0), "TCS.NS": q("TCS.NS", 2590.5, 2600.0),
                 "INFY.BO": q("INFY.BO", 1500.0), "INFY.NS": q("INFY.NS", 1100.0),        # too far apart: keep BSE's
