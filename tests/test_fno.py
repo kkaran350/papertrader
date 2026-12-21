@@ -15,7 +15,7 @@ class Fixed(Provider):
 
 @pytest.fixture(params=URLS)
 def eng(request):
-    base = Fixed({"^NSEI": 25750.0, "^NSEBANK": 63000.0, "^INDIAVIX": 14.0, FX: 90.0, "AAPL261218C00300000.OP": 5.0, "AAPL.US": 310.0})
+    base = Fixed({"^NSEI": 25750.0, "^NSEBANK": 63000.0, "^INDIAVIX": 14.0, FX: 90.0, "AAPL301220C00300000.OP": 5.0, "AAPL.US": 310.0})
     e = Engine(WithDerivs(base), fresh_db(request.param), enforce_hours=False); e.ensure_profile("u"); e.base = base
     return e
 
@@ -61,12 +61,12 @@ def test_margin_check(eng):
     assert r["status"] == "REJECTED" and "Insufficient funds" in r["reason"]
 
 def test_us_option_long_only(eng):
-    s = "AAPL261218C00300000.OP"
+    s = "AAPL301220C00300000.OP"
     assert "writing" in eng.place("u", s, "SELL", 100)["reason"]
     assert "lots of 100" in eng.place("u", s, "BUY", 50)["reason"]
     r = eng.place("u", s, "BUY", 100); assert r["status"] == "FILLED", r
     p = eng.dashboard("u")["positions"][0]
-    assert p["value"] == pytest.approx(5.0 * 100 * 90, abs=0.01) and p["label"] == "AAPL 18 DEC 26 $300 CALL"
+    assert p["value"] == pytest.approx(5.0 * 100 * 90, abs=0.01) and p["label"] == "AAPL 20 DEC 30 $300 CALL"
     assert eng.place("u", s, "SELL", 100)["status"] == "FILLED"
 
 def test_settled_at_expiry(eng, monkeypatch):

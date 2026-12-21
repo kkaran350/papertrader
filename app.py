@@ -1,8 +1,9 @@
-import os, re, time, threading
+import os, re, time, json, asyncio, threading
 from collections import defaultdict, deque
 from datetime import datetime
 from fastapi import FastAPI, HTTPException, Depends, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, field_validator
@@ -10,7 +11,8 @@ import httpx
 import auth
 from data import get_provider, to_yahoo
 from db import DB
-from engine import Engine, Rejected, IST, market_open, today_ist
+from engine import Engine, Rejected, IST, market_open, today_ist, qfmt
+from live import PriceHub
 from symbols import search as sym_search, name_of
 import fundamentals as fund
 from data import INDICES, TIMEFRAMES
@@ -33,14 +35,19 @@ _warm = threading.Timer(20, lambda: signals._ensure(sig.UNIVERSE, wait=False)); 
 app = FastAPI(title="NSE/BSE Paper Trader", docs_url=None, redoc_url=None)
 if auth.MODE == "dev": print("WARNING: AUTH_MODE=dev - anyone can log in as anyone. Local use only.")
 
+# ---------- live prices: one loop fetches what open pages show, about every 2 s (live.py) ----------
+hub = PriceHub(eng.p, eng.is_open, qfmt, INDICES)
+if os.getenv("LIVE", "1") != "0": hub.start()
+
 # ---------- one background worker for all users ----------
 def worker():
     last = defaultdict(float); daily_done = None
     while True:
         try:
             now = time.time()
-            eng.match_open_orders()
-            eng.squareoff()
+            eng.match_open_orders()                     # every second, on prices the live loop keeps fresh
+            hub.orders = {o["symbol"] for o in eng._oo[1]}
+            if now - last["sq"] >= 5: eng.squareoff(); last["sq"] = now
             if now - last["expiry"] >= 60: eng.settle_expired(); last["expiry"] = now
             if now - last["value"] >= 60:
                 kind = "I" if eng.any_open() and now - last["snap"] >= 300 else None
@@ -50,7 +57,7 @@ def worker():
                 if kind == "I": last["snap"] = now
             if now - last["prune"] >= 3600: eng.prune(); last["prune"] = now
         except Exception as e: print("worker error:", e)
-        time.sleep(5)
+        time.sleep(1)
 threading.Thread(target=worker, daemon=True).start()
 
 # ---------- security: headers + rate limits ----------
@@ -139,6 +146,43 @@ def manifest(): return FileResponse(os.path.join(HERE, "static", "manifest.webma
 @app.get("/api/dashboard")
 def dashboard(extra: str = "", h: str = "", u=Depends(user)):
     return eng.dashboard(u["id"], [check_symbol(s) for s in extra.split(",") if s][:5], hist=h[:80] or None)
+_streams, _sl = defaultdict(int), threading.Lock()
+STREAM_MAX_AGE = 20 * 60          # the page reconnects with a fresh login token after this
+
+@app.get("/api/stream")
+async def stream(s: str = "", u=Depends(user)):
+    """Server-sent events: the prices of these symbols (plus the indices) each time they change."""
+    limit(("stream", u["id"]), 30)
+    syms = {to_yahoo(check_symbol(x)) for x in s.split(",")[:80] if x} | set(INDICES)
+    uid = u["id"]
+    with _sl:
+        if _streams[uid] >= 4: raise HTTPException(429, "Too many tabs streaming prices, close one")
+
+    async def events():
+        sid = hub.subscribe(syms)
+        with _sl: _streams[uid] += 1
+        try:
+            hub.publish(await run_in_threadpool(eng.p.quotes, syms))     # what we have now, then changes
+            ver, sent, t0, first = 0, 0.0, time.time(), True
+            yield "retry: 3000\n\n"
+            while time.time() - t0 < STREAM_MAX_AGE:
+                qs, nv = hub.since(syms, ver)
+                now = time.time()
+                if qs or first:
+                    yield "data: " + json.dumps({"q": qs, "now": now, "every": hub.interval}, separators=(",", ":")) + "\n\n"; sent, first = now, False
+                elif now - sent >= 15:
+                    yield ": ping\n\n"; sent = now                     # keeps proxies from closing a quiet stream
+                ver = nv
+                await asyncio.sleep(0.5)
+        finally:
+            hub.unsubscribe(sid)
+            with _sl:
+                _streams[uid] -= 1
+                if _streams[uid] <= 0: _streams.pop(uid, None)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
 @app.get("/api/quote")
 def quote(symbol: str, u=Depends(user)):
     limit(("q", u["id"]), 60)

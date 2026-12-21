@@ -18,6 +18,25 @@ Market data (data.py, Yahoo, delayed)    Postgres (Supabase), SQLite locally
 ```
 One server process does all background work, so run **one instance** (the free plan does).
 
+**Live prices** (`live.py`). One loop on the server fetches the prices that open pages are showing
+about every 2 seconds while their market is open: watchlists, positions, the stock on screen, the
+indices and anything with an open order. It fetches them in batches of 20 per Yahoo request, at most
+200 stocks a round, most-watched first. Each page keeps one connection open (`/api/stream`,
+server-sent events) and the server pushes only the prices that changed. The watchlist, ticker
+tape, chart and order ticket update from it. The 5-second dashboard refresh still runs for
+positions, P&L and orders. If the connection drops, the page reconnects and keeps working on the
+refresh meanwhile.
+- **As of.** The chart and the order ticket show when the exchange last traded at that price
+  ("as of 12:31:05 IST · 2 s ago"), not when we fetched it.
+- **Slows down when Yahoo pushes back.** If Yahoo refuses a request or drops most of the prices,
+  the loop waits 4, then 8, then at most 15 seconds, and the page says updates are slowed. It speeds
+  back up step by step once Yahoo answers again. When markets are shut it fetches once a minute.
+- **Orders.** Limit and stop orders are checked against these prices every second. The list of
+  open orders is read from the database at most every 5 seconds, or right after an order is placed,
+  canceled or filled, so faster checks cost no extra queries.
+- Yahoo's prices are themselves a few seconds behind the exchange, and BSE-only stocks about 15
+  minutes. This brings what you see to within roughly 2 to 4 seconds of Yahoo.
+
 **Stock search** covers every company listed on NSE (main board and SME), from NSE's official
 lists saved in `symbols_nse.csv`. Companies listed only on BSE, and listings newer than that file,
 are found through Yahoo's search. SME stocks trade under Yahoo's `SYMBOL-SM` tickers. To pick up
@@ -72,7 +91,7 @@ stocks (`derivs.py`). Contracts are traded in lots; quantity is lots × lot size
   settles them: options at their intrinsic value, futures at the index level.
 - **Charges:** ₹20 per order, STT on sells, exchange, SEBI, stamp duty and GST at F&O rates.
 - **US options are real.** Chains come from Yahoo Finance (mid of bid and ask, else last price),
-  one contract = 100 shares, symbols are OCC codes plus `.OP` (`AAPL261218C00300000.OP`). Buying
+  one contract = 100 shares, symbols are OCC codes plus `.OP` (`AAPL301220C00300000.OP`). Buying
   only: writing options isn't open to investors in India. $0.65 per contract plus the currency
   conversion fee. Expired contracts settle at intrinsic value at 4 PM New York time.
 
@@ -182,5 +201,6 @@ The server creates its tables on first start and turns on Row Level Security for
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional, server-side only: deletes logins on account deletion |
 | `US_FX_FEE` | Currency conversion fee on US trades, as a fraction; default `0.005` (0.5%) |
 | `MOCK=1`, `ANYTIME=1` | Fake prices / ignore market hours (testing) |
+| `LIVE=0` | Turn off the 2-second live price loop (pages fall back to the 5 s refresh) |
 
 Charges are approximate and prices may be delayed. Virtual money only; not investment advice.

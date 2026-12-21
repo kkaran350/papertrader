@@ -28,6 +28,21 @@ MARKETS = ("IN", "US")
 
 def mkt(sym): return "US" if is_us(sym) else "IN"
 
+def qfmt(q):
+    """A quote as pages see it (dashboard and the live stream). t: the exchange's time of the last trade."""
+    p, pc = q["price"], q["prev_close"]
+    return {"price": round(p, 2), "prev": round(pc, 2), "open": round(q.get("open") or p, 2), "w52_high": q.get("w52_high"), "w52_low": q.get("w52_low"),
+            "high": round(q.get("high") or p, 2), "low": round(q.get("low") or p, 2),
+            "chg": round(p - pc, 2), "src": q.get("src"), "delayed": bool(q.get("delayed")),
+            "chg_pct": round((p / pc - 1) * 100, 2) if pc else 0, "t": q.get("mt")}
+
+def would_fill(o, px):
+    """Could this open order fill at px? A cheap check before taking the account lock (_evaluate decides)."""
+    buy, typ = o["side"] == "BUY", o["type"]
+    if typ == "MARKET": return True
+    if typ in ("SL", "SL-M"): return px >= o["trigger_price"] if buy else px <= o["trigger_price"]
+    return px <= o["limit_price"] if buy else px >= o["limit_price"]
+
 def _us_early_close(d):
     """NYSE closes at 1 PM on the day after Thanksgiving, Christmas Eve and 3 July (when they are trading days)."""
     h = HOLIDAYS["US"]
@@ -64,6 +79,7 @@ class Engine:
         self.p, self.db, self.enforce_hours = provider, db, enforce_hours
         self._seen, self._snap, self._lb = {}, {}, (0, None)
         self._mem = threading.Lock()
+        self._oo = (0.0, [])            # open orders cache: (read at, rows), see open_orders()
 
     def is_open(self, m="IN"): return market_open(m=m) or not self.enforce_hours
     def any_open(self): return any(self.is_open(m) for m in MARKETS)
@@ -120,7 +136,11 @@ class Engine:
         return row
 
     # ---------- placing ----------
-    def place(self, uid, symbol, side, qty, product="CNC", otype="MARKET", limit_price=None, trigger_price=None, tag=""):
+    def place(self, *a, **k):
+        try: return self._place(*a, **k)
+        finally: self.orders_changed()      # the matcher sees a new limit or stop order within a second
+
+    def _place(self, uid, symbol, side, qty, product="CNC", otype="MARKET", limit_price=None, trigger_price=None, tag=""):
         symbol, side, product, otype = to_yahoo(symbol), side.upper(), product.upper(), otype.upper()
         def reject(reason):
             with self.db.tx() as t:
@@ -272,13 +292,26 @@ class Engine:
     def cancel(self, uid, oid):
         with self.db.tx() as t:
             t.x("UPDATE orders SET status='CANCELED', reason='Canceled by user' WHERE id=? AND user_id=? AND status='OPEN'", (oid, uid))
+        self.orders_changed()
 
     # ---------- shared background work (one loop for all users) ----------
+    OO_REFRESH = 5            # seconds between reads of the open-order list (sooner after a change)
+
+    def open_orders(self):
+        """Open orders, read from the database at most every 5 s, or right after an order is placed,
+        canceled or filled, so checking prices every second costs no extra queries."""
+        if time.time() - self._oo[0] >= self.OO_REFRESH:
+            rows = self.db.q("SELECT id, user_id, symbol, side, type, limit_price, trigger_price FROM orders "
+                             "WHERE status='OPEN' ORDER BY id LIMIT 5000")
+            self._oo = (time.time(), rows)
+        return self._oo[1]
+
+    def orders_changed(self): self._oo = (0.0, self._oo[1])
+
     def match_open_orders(self):
         live = {m for m in MARKETS if self.is_open(m)}
         if not live: return 0
-        opens = [o for o in self.db.q("SELECT id, user_id, symbol FROM orders WHERE status='OPEN' ORDER BY id LIMIT 5000")
-                 if mkt(o["symbol"]) in live]
+        opens = [o for o in self.open_orders() if mkt(o["symbol"]) in live]
         if not opens: return 0
         syms = {o["symbol"] for o in opens}
         quotes = self.p.quotes(syms | ({FX} if any(is_us(s) for s in syms) else set()))   # one fetch per symbol, shared by every user
@@ -286,11 +319,12 @@ class Engine:
         n = 0
         for o in opens:
             q = quotes.get(o["symbol"]); rate = usd if is_us(o["symbol"]) else 1.0
-            if not q or not rate: continue
+            if not q or not rate or not would_fill(o, q["price"]): continue
             try:
                 with self.db.tx() as t:
                     self._lock(t, o["user_id"]); self._process_one(t, o["id"], q["price"], rate); n += 1
             except Exception as e: print("match error", o["id"], e)
+        if n: self.orders_changed()
         return n
 
     def squareoff(self):
@@ -435,10 +469,7 @@ class Engine:
         wl = [r["symbol"] for r in wl]; oo = {r["symbol"] for r in oo}
         want = {p["symbol"] for p in pos} | set(wl) | oo | {to_yahoo(e) for e in extra} | set(INDICES)
         Q = self.p.quotes(want)
-        qd = {s: {"price": round(q["price"], 2), "prev": round(q["prev_close"], 2), "open": round(q.get("open") or q["price"], 2), "w52_high": q.get("w52_high"), "w52_low": q.get("w52_low"),
-                  "high": round(q.get("high") or q["price"], 2), "low": round(q.get("low") or q["price"], 2),
-                  "chg": round(q["price"] - q["prev_close"], 2), "src": q.get("src"), "delayed": bool(q.get("delayed")),
-                  "chg_pct": round((q["price"] / q["prev_close"] - 1) * 100, 2) if q["prev_close"] else 0} for s, q in Q.items()}
+        qd = {s: qfmt(q) for s, q in Q.items()}
         positions, holdings = [], []
         hold_val = hold_cost = mis_margin = mis_unreal = day_pnl = 0.0
         fxq = Q.get(FX)

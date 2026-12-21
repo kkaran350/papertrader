@@ -154,7 +154,7 @@ def fo_quote(sym, q, now=None):
     prev = theo(c, s["prev_close"], vprev, now - 86400)[0]
     if c["kind"] == "FUT": px, prev = round(px / 0.05) * 0.05, round(prev / 0.05) * 0.05
     px, prev = round(_tick(px), 2), round(_tick(prev), 2)
-    return {"symbol": sym, "price": px, "prev_close": prev, "high": px, "low": px, "ts": s.get("ts", now),
+    return {"symbol": sym, "price": px, "prev_close": prev, "high": px, "low": px, "ts": s.get("ts", now), "mt": s.get("mt"),
             "spot": s["price"], "iv": round(iv * 100, 1) if iv else None, "delta": round(delta, 2), "theo": True}
 
 

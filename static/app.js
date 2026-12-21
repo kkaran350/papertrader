@@ -197,12 +197,12 @@ async function startApp() {
     toast("Can't reach the server right now. Showing your last saved view; retrying…", 'bad');
   }
   if (snap) setUser(); else showApp();
-  drawEquity(); poll();
-  timers.push(setInterval(drawEquity, 60000),
+  drawEquity(); poll(); liveSync();
+  timers.push(setInterval(drawEquity, 60000), setInterval(liveSync, 1000), setInterval(paintAsof, 1000),
     setInterval(() => $('#clock').textContent = new Date().toLocaleTimeString('en-IN', {hour12: false, timeZone: 'Asia/Kolkata'}) + ' IST', 1000));
 }
 function stopApp() {
-  timers.forEach(clearInterval); timers = []; clearTimeout(pollT); started = false; D = null; hist = '';
+  timers.forEach(clearInterval); timers = []; clearTimeout(pollT); liveStop(); live.key = ''; started = false; D = null; hist = '';
   document.body.classList.remove('stale'); closeModal();
 }
 /* live updates: every 5 s while the market is open, every minute when it is closed, paused in a background tab */
@@ -212,9 +212,69 @@ function poll() {
   pollT = setTimeout(async () => { if (!document.hidden) await refresh(false, true); poll(); }, D && !D.market_open ? 60000 : 5000);
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveSnap(true);
-  else if (started) { refresh(false, true); poll(); }
+  if (document.hidden) { saveSnap(true); liveStop(); }
+  else if (started) { refresh(false, true); poll(); liveSync(); }
 });
+
+/* Live prices: the server pushes each price as it changes (it checks about every 2 s while the market
+   is open), so the watchlist, ticker, chart and order ticket move without waiting for the 5 s refresh.
+   That refresh still runs, for positions, P&L and orders. If the stream can't connect, the 5 s refresh
+   carries on alone. */
+const live = {key: '', ctl: null, retry: 0, skew: 0, every: 2, on: false};
+function liveSyms() {
+  const pos = [...(D.positions || []), ...(D.holdings || [])].map(p => p.symbol);
+  return [...new Set([...D.watchlist, ...pos, sel, ticket && ticket.symbol].filter(s => s && !(s in D.indices)))].sort().slice(0, 79);
+}
+function liveSync() {          // (re)connect when the stocks on screen change; nothing while the tab is hidden
+  if (!started || !D || document.hidden) return liveStop();
+  const key = liveSyms().join(',');
+  if (live.ctl && live.key === key) return;
+  if (!live.ctl && live.key === key && live.wait) return;   // a reconnect is already scheduled
+  liveStop(); live.key = key; liveRun();
+}
+function liveStop() { if (live.ctl) live.ctl.abort(); live.ctl = null; live.on = false; clearTimeout(live.wait); live.wait = null; }
+async function liveRun() {
+  const ctl = live.ctl = new AbortController();
+  try {
+    const t = await token();
+    const r = await fetch('/api/stream?s=' + encodeURIComponent(live.key), {headers: t ? {Authorization: 'Bearer ' + t} : {}, signal: ctl.signal, cache: 'no-store'});
+    if (!r.ok || !r.body) throw new Error('stream ' + r.status);
+    const rd = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) {
+      const {value, done} = await rd.read(); if (done) break;
+      buf += value; let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const data = buf.slice(0, i).split('\n').filter(l => l.startsWith('data: ')).map(l => l.slice(6)).join(''); buf = buf.slice(i + 2);
+        if (data && live.ctl === ctl) { live.retry = 0; liveMsg(JSON.parse(data)); }
+      }
+    }
+  } catch (e) { if (ctl.signal.aborted) return; }
+  if (live.ctl !== ctl) return;                 // replaced by a newer connection
+  live.ctl = null; live.on = false;              // ended (the server closes it every 20 min) or failed: try again, slower each failure
+  live.wait = setTimeout(() => { live.wait = null; liveSync(); }, Math.min(30000, 1000 * 2 ** live.retry++));
+}
+function liveMsg(m) {
+  if (!D) return;
+  live.skew = Date.now() / 1000 - m.now; live.every = m.every; live.on = true;
+  const ks = Object.keys(m.q); if (!ks.length) return paintAsof();
+  for (const s of ks) {
+    const q = m.q[s];
+    if (D.indices[s]) D.indices[s] = {...D.indices[s], ...q};
+    else D.quotes[s] = {...(D.quotes[s] || {}), ...q};
+  }
+  renderHeader(); renderWL(); renderTape(); chartPrice(); if (ticket) updateTicketLive();
+}
+/* "as of 12:31:05 · 2 s ago": when the exchange last traded at the price shown (not when we fetched it) */
+function asofText(t) {
+  if (!t) return '';
+  const ago = Math.max(0, Date.now() / 1000 - live.skew - t), d = new Date(t * 1000);
+  const tm = d.toLocaleTimeString('en-IN', {hour12: false, timeZone: 'Asia/Kolkata'});
+  const when = ago < 12 * 3600 ? tm : d.toLocaleDateString('en-IN', {day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata'}) + ', ' + tm.slice(0, 5);
+  const rel = ago < 90 ? Math.round(ago) + ' s ago' : ago < 3600 ? Math.round(ago / 60) + ' min ago' : '';
+  return `as of ${when} IST${rel ? ' · ' + rel : ''}${live.on && live.every > 2.5 ? ' · updates slowed, price source busy' : ''}`;
+}
+const asof = t => t ? `<small class="asof" data-t="${+t}">${asofText(t)}</small>` : '';
+function paintAsof() { document.querySelectorAll('.asof[data-t]').forEach(el => { const x = asofText(+el.dataset.t); if (el.textContent !== x) el.textContent = x; }); }
 function setUser() {
   const n = me?.display_name || 'Account';
   $('#uname').textContent = n; $('#av').textContent = n.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?';
@@ -453,7 +513,7 @@ function stockView() {
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${isIdx(sel) ? '' : `<button class="mini b" data-a="buy" data-s="${esc(sel)}">Buy</button><button class="mini s" data-a="sell" data-s="${esc(sel)}">Sell</button>`}</div></div>
   <div class="prochart" id="cwrap"><div class="pctools" id="pctools">${pcTools()}</div><div class="pcleg"></div><div class="pcrow"><div class="pcdraw" role="toolbar" aria-label="Drawing tools"></div><div class="pcbox"></div></div></div></div>`;
 }
-function chartPrice() { const q = D.quotes[sel]; if (pchart && pchart.el.isConnected && pchart.o.symbol === sel && q) pchart.live(q.price); if ($('#cp')) $('#cp').innerHTML = q ? `${isIdx(sel) ? (sel === FXSYM ? '₹' : '') + num(q.price) : money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}` : ''; }
+function chartPrice() { const q = D.quotes[sel]; if (pchart && pchart.el.isConnected && pchart.o.symbol === sel && q) pchart.live(q.price); if ($('#cp')) $('#cp').innerHTML = q ? `${isIdx(sel) ? (sel === FXSYM ? '₹' : '') + num(q.price) : money(sel, q.price)} <span class="${sgn(q.chg)}" style="font-size:14px">${sg(q.chg)} (${sg(q.chg_pct)}%)</span>${q.src === 'NSE' ? ' <small class="mut" style="font-size:11.5px;font-weight:500">live NSE price</small>' : q.delayed ? ' <small class="mut" style="font-size:11.5px;font-weight:500">delayed 15 min</small>' : ''}${asof(q.t)}` : ''; }
 /* ---------- pro chart (static/prochart.js, loaded on first use) ---------- */
 let PC = null, pchart = null;
 const pcPref = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -666,7 +726,7 @@ function buildTicket() {
   const rd = () => { ticket.qty = (Math.floor(+$('#tqty').value) || 0) * (der ? lot : 1); ticket.price = $('#tprice').value; ticket.trigger = $('#ttrig').value; estimate(); };
   ['#tqty', '#tprice', '#ttrig'].forEach(s => $(s).oninput = rd); $('#tgo').onclick = submit; updateTicketLive(); estimate();
 }
-function updateTicketLive() { const s = ticket && ticket.symbol, q = D && s && D.quotes[s]; if (q && $('#tq')) $('#tq').textContent = `LTP ${money(s, q.price)} · ${sg(q.chg)} (${sg(q.chg_pct)}%) · H ${pxs(s, q.high)} L ${pxs(s, q.low)}`; }
+function updateTicketLive() { const s = ticket && ticket.symbol, q = D && s && D.quotes[s]; if (q && $('#tq')) $('#tq').innerHTML = esc(`LTP ${money(s, q.price)} · ${sg(q.chg)} (${sg(q.chg_pct)}%) · H ${pxs(s, q.high)} L ${pxs(s, q.low)}`) + asof(q.t); }
 let et;
 function estimate() {
   clearTimeout(et); et = setTimeout(async () => {
