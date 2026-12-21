@@ -439,64 +439,54 @@ async function analyticsView() {
   const a = await api('/api/analytics'), k = (l, v, c) => `<div><div class="l">${l}</div><div class="v num ${c || ''}">${v}</div></div>`;
   return `<div class="kpis">${k('Win rate', a.closed ? a.win_rate + '%' : '—')}${k('Closed trades', a.closed)}${k('Orders filled', a.trades)}${k('Avg. win', inr(a.avg_win), 'up')}${k('Avg. loss', inr(a.avg_loss), 'dn')}${k('Profit factor', a.profit_factor === null ? '—' : a.profit_factor)}${k('Best trade', inr(a.best), sgn(a.best))}${k('Worst trade', inr(a.worst), sgn(a.worst))}${k('Max drawdown', a.max_drawdown_pct + '%', 'dn')}${k('Total charges', inr(a.charges))}</div>`;
 }
-/* ---------- signals: rule-based best buys and sells (Indian stocks) ---------- */
+/* ---------- stock scanner: large Indian stocks grouped by what is true about them today ----------
+   It describes; it doesn't predict, so there are no buy or sell calls (see scanner.py for why). */
 const pc = (v, d = 2) => v === null || v === undefined ? '—' : `${v > 0 ? '+' : ''}${num(v, d)}%`;
-function sigCard(r, side, pos = '', more = false) {
-  const chips = r.reasons.map(x => `<span class="schip ${x.pts > 0 ? 'up' : 'dn'}">${x.pts > 0 ? '▲' : '▼'} ${esc(x.text)}</span>`).join('');
-  const w = Math.min(100, Math.abs(r.score) * 12);
-  return `<div class="sig ${side}${more ? ' more' : ''}" ${pos}>
+const TONE = {uptrend: 'up', high52: 'up', leaders: 'up', golden: 'up', downtrend: 'dn', low52: 'dn', laggards: 'dn', death: 'dn'};
+const MOVE = r => [pc(r.m6, 1), '6-month change', sgn(r.m6)];
+const METRIC = {   // the number that matters most for each scan: value, label, colour
+  uptrend: r => [pc(r.vs200, 1), 'vs 200-day average', sgn(r.vs200)], downtrend: r => METRIC.uptrend(r),
+  golden: r => METRIC.uptrend(r), death: r => METRIC.uptrend(r),
+  high52: r => [pc(r.from_hi, 1), 'from 52-week high', ''], low52: r => [pc(r.from_lo, 1), 'above 52-week low', ''],
+  leaders: MOVE, laggards: MOVE, watch: MOVE,
+  oversold: r => [num(r.rsi, 0), 'RSI (14-day)', ''], overbought: r => METRIC.oversold(r),
+  volume: r => [num(r.vr, 1) + '×', 'volume vs usual', '']};
+let scanData = null, scanKey = localStorage.scan || '', scanMore = false;
+function scanCard(r, key, more) {
+  const [v, l, c] = METRIC[key](r), S = scanData.scans, lv = (D && D.quotes[r.symbol]) || r;   // live price if the page has it
+  const chips = r.tags.map(t => { const x = S.find(z => z.key === t); return x ? `<button class="schip ${TONE[t] || ''} ${t === key ? 'on' : ''}" data-a="scan" data-v="${t}" title="${esc(x.what)}">${x.icon} ${esc(x.title)}</button>` : ''; }).join('');
+  const st = (k, val, cl = '') => `<span>${k} <b class="num ${cl}">${val}</b></span>`;
+  return `<div class="sig scard ${TONE[key] ? 't-' + TONE[key] : ''}${more ? ' more' : ''}">
     <div class="sigtop"><button class="sigsym" data-a="chart" data-s="${esc(r.symbol)}"><b>${disp(r.symbol)}</b><small>${esc(r.name)}</small></button>
-      <div class="sigpx"><span class="num">${inr(r.price)}</span><small class="num ${sgn(r.chg_pct)}">${pc(r.chg_pct)}</small></div></div>
-    <div class="sigscore"><span class="spill ${side}">${r.score > 0 ? '+' : ''}${r.score}</span><span class="sbar"><i style="width:${w}%"></i></span><small>RSI ${num(r.rsi, 0)} · 1M ${pc(r.m1, 1)}</small></div>
-    <div class="schips">${chips}</div>
-    <div class="sigbtn"><button class="mini b" data-a="buy" data-s="${esc(r.symbol)}" data-p="CNC">Buy</button><button class="mini s" data-a="sell" data-s="${esc(r.symbol)}" data-p="CNC">Sell</button></div>
+      <div class="sigpx"><span class="num">${inr(lv.price)}</span><small class="num ${sgn(lv.chg_pct)}">${pc(lv.chg_pct)} today</small></div></div>
+    <div class="smetric"><b class="num ${c}">${v}</b><small>${l}</small></div>
+    <div class="schips">${chips || '<span class="muted tiny">No scan matches today</span>'}</div>
+    <div class="sstats">${st('RSI', r.rsi === null ? '—' : num(r.rsi, 0))}${st('1M', pc(r.m1, 1), sgn(r.m1))}${st('6M', pc(r.m6, 1), sgn(r.m6))}${st('1Y', pc(r.m12, 1), sgn(r.m12))}</div>
+    <div class="sigbtn"><button class="mini" data-a="chart" data-s="${esc(r.symbol)}">Chart</button><button class="mini b" data-a="buy" data-s="${esc(r.symbol)}" data-p="CNC">Buy</button><button class="mini s" data-a="sell" data-s="${esc(r.symbol)}" data-p="CNC">Sell</button></div>
   </div>`;
 }
-function sigTrack(t) {
-  if (!t) return '';
-  const st = (l, x, good, sub) => `<div><div class="l">${l}</div><div class="v num ${good === null ? '' : good ? 'up' : 'dn'}">${x.n ? pc(x.avg) : '—'}</div><small>${sub}</small></div>`;
-  const beatBuy = t.buy.n && t.buy.avg > t.all.avg, beatSell = t.sell.n && t.sell.avg < t.all.avg;
-  const verdict = beatBuy && beatSell ? ['up', '✅ Recently, both buy and sell signals did better than picking stocks at random.']
-    : beatBuy || beatSell ? ['', `➖ Mixed: ${beatBuy ? 'buy' : 'sell'} signals helped, ${beatBuy ? 'sell' : 'buy'} signals did not.`]
-    : ['dn', '⚠️ Recently these signals did no better than picking stocks at random. Use them to learn, not as tips.'];
-  const fell = x => x.n ? num(100 - x.win, 1) + '% fell' : '';
-  const rows = t.rules.map(r => {
-    const ok1 = r.up.n && r.up.avg > t.all.avg, ok2 = r.down.n && r.down.avg < t.all.avg;
-    return `<tr>${td('', `<b>${esc(r.label)}</b>`, 'head')}${td('When it said buy', `${r.up.n ? pc(r.up.avg) : '—'} <small>${r.up.n ? num(r.up.win, 0) + '% rose' : ''}</small>`, 'num ' + (r.up.n ? (ok1 ? 'up' : 'dn') : ''))}
-      ${td('When it said sell', `${r.down.n ? pc(r.down.avg) : '—'} <small>${r.down.n ? num(100 - r.down.win, 0) + '% fell' : ''}</small>`, 'num ' + (r.down.n ? (ok2 ? 'up' : 'dn') : ''))}${td('Worked?', ok1 && ok2 ? '✅' : ok1 || ok2 ? '➖' : '❌')}</tr>`;
-  }).join('');
-  return `<div class="sigtrack card"><h3>Did these signals work?</h3>
-    <p class="muted">How the stocks did in the ${t.horizon} trading days after each signal, over the last ${t.days} trading days (back-tested on the same stocks).</p>
-    <div class="kpis">${st('After a buy signal', t.buy, t.buy.n ? beatBuy : null, `avg · ${t.buy.n ? num(t.buy.win, 0) + '% rose' : ''}`)}${st('After a sell signal', t.sell, t.sell.n ? beatSell : null, `avg · ${fell(t.sell)}`)}${st('Any stock, any day', t.all, null, `avg · ${num(t.all.win, 0)}% rose`)}</div>
-    <p class="verdict ${verdict[0]}">${verdict[1]}</p>
-    <details><summary>Rule by rule</summary><div class="tw"><table class="sigrules"><thead><tr><th>Rule</th><th>When it said buy</th><th>When it said sell</th><th>Worked?</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="muted tiny">A buy works if those stocks then beat the average (${pc(t.all.avg)}); a sell works if they then lagged it. Past results don't predict future ones.</p></details></div>`;
-}
-let sigData = null;
-async function signalsView() {
-  const d = sigData = await api('/api/signals'), t = d.thresholds;
-  // One grid for both sides: the n-th buy and n-th sell share a row, so the two columns line up
-  const at = (c, r, o) => `style="--c:${c};--r:${r};--o:${o}"`, SHOW = 6;
-  const col = (side, list, title, none) => { const c = side === 'buy' ? 1 : 2, o = side === 'buy' ? 0 : 2;
-    return `<h3 class="sigh" ${at(c, 1, o)}>${title} <small>${side === 'buy' ? d.counts.buy : d.counts.sell} of ${d.counts.scanned}</small></h3>` +
-      (list.length ? list.map((r, i) => sigCard(r, side, at(c, i + 2, o + 1), i >= SHOW)).join('') : `<div class="sigempty" ${at(c, 2, o + 1)}>${empty(side === 'buy' ? '🌤️' : '🌧️', none, '')}</div>`); };
-  const extra = Math.max(d.buy.length, d.sell.length) - SHOW;
+function scanHtml() {
+  const d = scanData, SHOW = 12;
+  const groups = [...(d.watch.length ? [{key: 'watch', title: 'Your watchlist', icon: '⭐', symbols: d.watch,
+    what: 'NSE stocks on your watchlist and every scan each one matches today.', read: 'Tap a tag to see the other stocks in that scan.'}] : []), ...d.scans];
+  const g = groups.find(x => x.key === scanKey) || groups[0];   // your watchlist first, if you have one
   const when = d.as_of ? new Date(d.as_of * 1000).toLocaleTimeString('en-IN', {hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata'}) + ' IST' : '';
-  const wl = d.watch.length ? `<div class="sigwl"><h3>Your watchlist</h3><div class="tw"><table><thead><tr><th>Stock</th><th>Score</th><th>Strongest reason</th><th></th></tr></thead><tbody>${d.watch.map(r => `<tr>
-      ${td('Stock', `<button class="linkish" data-a="chart" data-s="${esc(r.symbol)}"><b>${disp(r.symbol)}</b></button>`)}
-      ${td('Score', `<span class="spill ${r.score >= t.buy ? 'buy' : r.score <= t.sell ? 'sell' : ''}">${r.score > 0 ? '+' : ''}${r.score}</span>`)}
-      ${td('Reason', r.reasons.length ? esc(r.reasons[0].text) : '<span class="muted">No rule triggered</span>')}
-      ${td('', `<button class="mini b" data-a="buy" data-s="${esc(r.symbol)}">Buy</button> <button class="mini s" data-a="sell" data-s="${esc(r.symbol)}">Sell</button>`, 'actions')}</tr>`).join('')}</tbody></table></div></div>` : '';
-  return `<div class="sighead"><div><b>⚡ Signals</b> <span class="muted">· ${d.counts.scanned} large NSE stocks${d.watch.length ? ' + your watchlist' : ''}, daily prices${when ? ' · updated ' + when : ''}</span></div><span class="edu">Educational · rule-based · not advice</span></div>
-    <div class="sigcols">${col('buy', d.buy, '🟢 Best buys', 'No stock scores +' + t.buy + ' or more right now.')}${col('sell', d.sell, '🔴 Best sells', 'No stock scores ' + t.sell + ' or less right now.')}</div>
-    ${extra > 0 ? `<div class="sigmorebox"><button class="sigmore" data-a="sigmore" data-n="${extra}">Show more signals</button></div>` : ''}
-    ${wl}${sigTrack(d.track)}
-    <details class="sighow"><summary>How the score works</summary><ul>
-      <li><b>Trend ±2:</b> price above both its 50- and 200-day averages, with the 50 above the 200 (or the reverse).</li>
-      <li><b>Golden / death cross ±2:</b> the 50-day average crossed the 200-day in the last 10 days.</li>
-      <li><b>RSI ±2:</b> 14-day RSI under 30 (oversold) or over 70 (overbought).</li>
-      <li><b>50-day crossover ±1</b>, <b>MACD turn ±1</b> (both in the last 3 days), <b>52-week high/low ±1</b> (within 2%), <b>1-month move ±1</b> (over 8%), <b>volume spike ±1</b> (over 2× normal).</li>
-      <li>Score +${t.buy} or more is a buy signal, ${t.sell} or less a sell. Sells here mean "consider selling if you hold it"; delivery trades can't short.</li></ul></details>`;
+  const chips = groups.map(x => `<button class="scanchip ${x.key === g.key ? 'on' : ''} ${TONE[x.key] || ''}" data-a="scan" data-v="${x.key}"><span>${x.icon}</span>${esc(x.title)}<b>${x.symbols.length}</b></button>`).join('');
+  const rows = g.symbols.map(s => d.stocks[s]).filter(Boolean);
+  const cards = rows.map((r, i) => scanCard(r, g.key, !scanMore && i >= SHOW)).join('');
+  const how = d.scans.map(x => `<li><b>${x.icon} ${esc(x.title)}:</b> ${esc(x.what)}</li>`).join('');
+  return `<div class="sighead"><div><b>🔎 Stock scanner</b> <span class="muted">· ${d.scanned} large NSE stocks${d.watch.length ? ' + your watchlist' : ''}, daily prices${when ? ' · updated ' + when : ''}</span></div><span class="edu">Describes, doesn't predict · not advice</span></div>
+    <div class="scanchips">${chips}</div>
+    <div class="scanabout"><b>${g.icon} ${esc(g.title)}</b> <span class="muted">· ${rows.length} stock${rows.length === 1 ? '' : 's'}</span><p>${esc(g.what)} <span class="muted">${esc(g.read)}</span></p></div>
+    <div class="scangrid">${cards || `<div class="sigempty">${empty('🔍', 'No stock matches this scan today', 'Try another scan above.')}</div>`}</div>
+    ${!scanMore && rows.length > SHOW ? `<div class="sigmorebox"><button class="sigmore" data-a="scanmore">Show all ${rows.length}</button></div>` : ''}
+    <details class="sighow"><summary>Do these patterns predict prices?</summary><p>Not reliably. We tested buy and sell scores built from these patterns on 8 years of daily prices for these stocks (December 2026). Against the average stock over the next 2 to 4 weeks, none won consistently: trend and momentum helped in 2020 to 2024 and then flipped in 2025 and 2026, and "oversold, may bounce" mostly did the opposite. That is why the scanner shows what is true now and leaves the decision to you.</p></details>
+    <details class="sighow"><summary>How each scan works</summary><ul>${how}</ul><p>From daily closing prices (Yahoo), refreshed at most every 15 minutes. Leaders and laggards are the top and bottom tenth of these stocks by 6-month change.</p></details>`;
+}
+async function scannerView() { scanData = await api('/api/scanner'); return scanHtml(); }
+function setScan(k) {
+  scanKey = k; scanMore = false; try { localStorage.scan = k; } catch (e) {}
+  if (scanData && tab === 'scanner') { const box = $('#tbl'); box.innerHTML = scanHtml(); $('.scanchip.on')?.scrollIntoView({block: 'nearest', inline: 'nearest'}); $('.scanabout')?.scrollIntoView({block: 'nearest', behavior: 'smooth'}); }
 }
 async function leaderboardView() {
   const lb = await api('/api/leaderboard'), medal = r => r <= 3 ? `<span class="medal">${['🥇', '🥈', '🥉'][r - 1]}</span>` : '#' + r;
@@ -598,7 +588,7 @@ function fundTable(t, u) {
 }
 let inkAt = {};
 async function renderTabs() {
-  const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart & financials'], ['fno', 'F&O'], ['signals', '⚡ Signals'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
+  const T = [['positions', 'Positions', D.positions.length], ['holdings', 'Holdings', D.holdings.length], ['orders', 'Orders', D.orders.filter(o => o.status === 'OPEN').length], ['trades', 'Trades', D.fills.length], ['chart', 'Chart & financials'], ['fno', 'F&O'], ['scanner', '🔎 Scanner'], ['analytics', 'Analytics'], ['leaderboard', '🏆 Leaderboard']];
   const bar = $('#tabs'), sl = bar.scrollLeft;
   bar.innerHTML = T.map(([k, l, c]) => `<button class="tab ${tab === k ? 'on' : ''}" data-tab="${k}">${l}${c ? `<span class="c">${c}</span>` : ''}</button>`).join('');
   bar.scrollLeft = sl;
@@ -611,11 +601,11 @@ async function renderTabs() {
   else if (tab === 'holdings') box.innerHTML = posTable(D.holdings, 'CNC');
   else if (tab === 'orders') box.innerHTML = orderTable();
   else if (tab === 'trades') box.innerHTML = tradeTable();
-  else if (tab === 'analytics' || tab === 'leaderboard' || tab === 'signals') {
-    if (box.dataset.static !== tab || Date.now() - (+box.dataset.at || 0) > (tab === 'signals' ? 120000 : 30000)) {
+  else if (tab === 'analytics' || tab === 'leaderboard' || tab === 'scanner') {
+    if (box.dataset.static !== tab || Date.now() - (+box.dataset.at || 0) > (tab === 'scanner' ? 120000 : 30000)) {
       if (box.dataset.static !== tab) box.innerHTML = skeleton();
       box.dataset.static = tab; box.dataset.at = Date.now();
-      try { const html = await (tab === 'analytics' ? analyticsView() : tab === 'signals' ? signalsView() : leaderboardView()); if (tab === box.dataset.static) box.innerHTML = html; }
+      try { const html = await (tab === 'analytics' ? analyticsView() : tab === 'scanner' ? scannerView() : leaderboardView()); if (tab === box.dataset.static) box.innerHTML = html; }
       catch (e) { box.innerHTML = empty('⚠️', 'Could not load this', esc(e.message)); }
     }
   }
@@ -631,7 +621,7 @@ async function renderTabs() {
   }
   else if (tab === 'chart') { if (!$('#cwrap') || box.dataset.sel !== sel) { box.innerHTML = chartView(); box.dataset.sel = sel; drawStock(); loadFund(sel); } else chartPrice(); }
   if (tab !== 'chart') box.dataset.sel = '';
-  if (!['analytics', 'leaderboard', 'fno', 'signals'].includes(tab)) box.dataset.static = '';
+  if (!['analytics', 'leaderboard', 'fno', 'scanner'].includes(tab)) box.dataset.static = '';
   document.querySelectorAll('.bnav button').forEach(b => b.classList.toggle('on', b.dataset.nav === document.body.dataset.mview));
 }
 function renderTape() {
@@ -678,7 +668,7 @@ function setMView(v) {   // phone bottom navigation
   closeAdmin();
   window.scrollTo(0, 0);
   if (v === 'watch') { document.body.dataset.mview = 'watch'; if (D) renderTabs(); }
-  else if (v === 'portfolio') setTab(['positions', 'holdings', 'trades', 'analytics', 'chart', 'signals'].includes(tab) ? tab : (D?.positions.length ? 'positions' : 'holdings'));
+  else if (v === 'portfolio') setTab(['positions', 'holdings', 'trades', 'analytics', 'chart', 'scanner'].includes(tab) ? tab : (D?.positions.length ? 'positions' : 'holdings'));
   else setTab(v);
 }
 
@@ -791,7 +781,8 @@ document.addEventListener('click', async e => {
   if (row && !a) { if (isMobile()) return openSheet(row.dataset.s); sel = row.dataset.s; renderWL(); return setTab('chart'); }
   if (!a) return; const act = a.dataset.a, s = a.dataset.s || (row && row.dataset.s);
   try {
-    if (act === 'sigmore') { const g = $('.sigcols'); g.classList.toggle('all'); a.textContent = g.classList.contains('all') ? 'Show fewer' : 'Show more signals'; return; }
+    if (act === 'scan') return setScan(a.dataset.v);
+    if (act === 'scanmore') { scanMore = true; $('.scangrid').querySelectorAll('.more').forEach(x => x.classList.remove('more')); a.parentElement.remove(); return; }
     if (act === 'fnou') { fno.u = a.dataset.v; if (fno.u.startsWith('US:')) fno.us = fno.u.slice(3); fno.exp = ''; fno.dirty = true; return renderTabs(); }
     if (act === 'buy') openTicket(s, 'BUY', a.dataset.p, +a.dataset.px || 0);
     else if (act === 'sell') openTicket(s, 'SELL', a.dataset.p, +a.dataset.px || 0);
@@ -909,7 +900,7 @@ const yahooOf = r => r.symbol + (r.nse ? '.NS' : r.us ? '.US' : '.BO');
 function commands() {
   const go = (t, ic, l) => ({ic, l, run: () => setTab(t), g: 'Go to'});
   return [go('positions', '⚡', 'Positions'), go('holdings', '🌱', 'Holdings'), go('orders', '🧾', 'Orders'), go('trades', '📒', 'Trades'),
-    go('chart', '📈', 'Chart & financials'), go('fno', '📊', 'F&O option chains'), go('signals', '⚡', 'Signals: best buys & sells'), go('analytics', '🧮', 'Analytics'), go('leaderboard', '🏆', 'Leaderboard'),
+    go('chart', '📈', 'Chart & financials'), go('fno', '📊', 'F&O option chains'), go('scanner', '🔎', 'Stock scanner: trends, 52-week highs, RSI, volume'), go('analytics', '🧮', 'Analytics'), go('leaderboard', '🏆', 'Leaderboard'),
     {ic: '🌓', l: 'Switch light / dark theme', g: 'Actions', run: toggleTheme}, {ic: '⚙️', l: 'Profile & settings', g: 'Actions', run: openProfile},
     ...(me?.admin ? [{ic: '🛡', l: 'Admin console', g: 'Actions', run: openAdmin}] : []), {ic: '↪', l: 'Log out', g: 'Actions', run: () => logout()}];
 }

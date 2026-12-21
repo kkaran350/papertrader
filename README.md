@@ -127,22 +127,27 @@ once their email is confirmed, get a **🛡 Admin** button (in the account menu 
   - They are saved to your account per stock (up to 150 per chart) and appear on all your devices.
   - On phones, tap the two points.
 
-## Signals (Indian stocks)
-The **⚡ Signals** tab ranks about 120 large NSE stocks, plus any NSE stocks on your watchlist, as
-**best buys** and **best sells**. It uses simple, well-known rules on daily prices:
-- **Trend** (±2): price against its 50- and 200-day averages.
-- **Golden/death cross** (±2).
-- **RSI** below 30 or above 70 (±2).
-- **50-day crossover**, **MACD turn**, **52-week high/low**, **1-month move over 8%** and **volume spike** (±1 each).
+## Stock scanner (Indian stocks)
+The **🔎 Scanner** tab sorts about 120 large NSE stocks, plus any NSE stocks on your watchlist, by
+what is true about them today (`scanner.py`):
+- **Uptrend / Downtrend:** price against its 50- and 200-day averages.
+- **Near 52-week high / low:** within 2%.
+- **6-month leaders / laggards:** the top and bottom tenth of these stocks by 6-month change.
+- **Oversold / Overbought:** 14-day RSI under 30 or over 70.
+- **Golden / Death cross:** the 50-day average crossed the 200-day in the last 10 trading days.
+- **Volume spike:** over 2× the usual 20-day volume.
 
-A score of +3 or more is a buy signal; −3 or less is a sell signal. Each card lists the rules that fired.
+Tap a scan to list its stocks, or a tag on a card to jump to that scan. Each card shows the scan's
+key number, every scan the stock matches, its RSI and 1-month, 6-month and 1-year change.
 
-**Did these signals work?** It back-tests the same rules over the last ~2 years and shows how stocks
-did in the 10 trading days after each buy or sell signal, compared with any stock on any day, overall
-and rule by rule. Expect modest or even negative results: these are learning tools, not tips.
+**It describes; it doesn't predict.** This tab used to give buy and sell scores built from these
+patterns. Tested on 8 years of daily prices for these stocks (December 2026), against the average
+stock over the next 2 to 4 weeks, none won consistently. Trend and momentum helped in 2020 to 2024
+and flipped in 2025 and 2026, and "oversold, may bounce" mostly did the opposite. So the scanner makes
+no buy or sell calls, which also keeps the site clear of giving stock recommendations to the public.
 
-Two years of daily prices come from one Yahoo request per 60 stocks. Scores are recomputed at most
-every 15 minutes in the background. US stocks can be added later in `signals.py`.
+Two years of daily prices come from one Yahoo request per 60 stocks, refreshed at most every 15
+minutes in the background.
 
 ## Using the site
 - **Ctrl K** (or **/**) opens the command palette: jump to any tab, search a stock and buy, sell
