@@ -605,3 +605,15 @@ body.pcfull{overflow:hidden}
 }
 .asof{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:2px;letter-spacing:.01em}
 #tq .asof{margin-top:1px}
+
+/* ---------- commodities ---------- */
+.cmhours{padding:6px 16px 2px;font-size:13px}
+.cmgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;padding:10px 16px 16px;align-items:start}
+.cmcard{border:1px solid var(--line);border-radius:14px;background:var(--panel2);padding:12px 14px}
+.cmcard h4{margin:0 0 4px;font-size:15px;display:flex;align-items:center;gap:8px}.cmcard h4 small{margin-left:auto;font-weight:500;font-size:11.5px}
+.cmrow{padding:9px 0;border-top:1px solid var(--line)}
+.cmx{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:0 10px}.cmx .cmp{font-size:17px}.cmx .cmc{grid-column:1/-1;text-align:right;font-size:12px}
+.cmx .asof{display:block;margin:0}
+.cmb{display:flex;gap:6px;margin-top:7px}.cmb .mini{flex:1;margin:0;white-space:nowrap}
+.cmcard details{border-top:1px solid var(--line);padding-top:9px;font-size:12.5px}.cmcard summary{cursor:pointer;font-weight:650;color:var(--accent)}.cmcard details p{margin:7px 0 0;line-height:1.5}
+@media(max-width:900px){.cmgrid{padding:10px 10px 14px}.cmhours{padding:6px 12px 2px}.cmb .mini{min-height:36px}}

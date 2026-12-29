@@ -18,7 +18,7 @@ def to_yahoo(sym: str) -> str:
     A bare symbol means NSE. Indices (^NSEI) and exchange rates (USDINR=X) pass through unchanged.
     Yahoo itself has no suffix for US stocks; yahoo_symbol() drops ours."""
     s = sym.strip().upper()
-    if s.startswith("^") or s.endswith(("=X", ".NS", ".BO", ".US", ".FO", ".OP")):
+    if s.startswith("^") or s.endswith(("=X", "=F", ".NS", ".BO", ".US", ".FO", ".OP", ".MC")):
         return s
     if ":" in s:
         ex, t = s.split(":", 1)
@@ -203,13 +203,14 @@ class MockProvider(Provider):
         y = to_yahoo(sym)
         with self.lock:
             if y not in self.s:
-                base = 88.0 if y == FX else 14.0 if y == "^INDIAVIX" else 20000 if y.startswith("^") else 100 + (sum(map(ord, y)) * 7 % 3000)
+                from commodities import SOURCES
+                base = SOURCES[y]["mock"] if y in SOURCES else 88.0 if y == FX else 14.0 if y == "^INDIAVIX" else 20000 if y.startswith("^") else 100 + (sum(map(ord, y)) * 7 % 3000)
                 self.s[y] = {"p": base, "prev": base * random.uniform(0.98, 1.02)}
                 self.s[y].update(open=base, high=base, low=base)
             d = self.s[y]; d["p"] = max(1, d["p"] * (1 + random.uniform(-0.0015, 0.0015)))
             d["high"], d["low"] = max(d["high"], d["p"]), min(d["low"], d["p"])
-            return {"symbol": y, "price": round(d["p"], 2), "prev_close": round(d["prev"], 2),
-                    "open": round(d["open"], 2), "high": round(d["high"], 2), "low": round(d["low"], 2), "ts": time.time(), "mt": int(time.time())}
+            r = lambda x: round(x, 4 if y.endswith("=F") else 2)
+            return {"symbol": y, "price": r(d["p"]), "prev_close": r(d["prev"]), "open": r(d["open"]), "high": r(d["high"]), "low": r(d["low"]), "ts": time.time(), "mt": int(time.time())}
     def history(self, sym, rng="1D"):
         if rng.startswith("tf:"):
             step = TF_SECONDS[rng[3:]]; n = 600 if step < 86400 else 500 if step == 86400 else 260
@@ -224,26 +225,31 @@ class MockProvider(Provider):
         return pts
 
 def _expand_fo(ys):
-    """Our symbols -> what must be fetched: F&O contracts are priced from their index and India VIX."""
+    """Our symbols -> what must be fetched: F&O contracts are priced from their index and India VIX,
+    commodities from the matching US future and the dollar rate."""
     import derivs
-    fo = {s for s in ys if s.endswith(".FO")}; need = set(ys) - fo
+    fo = {s for s in ys if s.endswith(SIMULATED)}; need = set(ys) - fo
     cs = [derivs.parse(s) for s in fo]
-    if fo: need |= {c["index"] for c in cs if c} | {derivs.VIX}
+    need |= {c["index"] for c in cs if c}
+    if any(c and c["market"] == "IN" for c in cs): need.add(derivs.VIX)
+    if any(c and c["market"] == "MC" for c in cs): need.add(FX)
     return fo, need
 
+SIMULATED = (".FO", ".MC")
+
 class WithDerivs:
-    """Adds Indian F&O to a provider. Those contracts are simulated (see derivs.py): each is priced from its
-    index and India VIX, fetched in the same batch as everything else. US options are ordinary Yahoo symbols."""
+    """Adds Indian F&O and commodities to a provider. Those contracts are simulated (see derivs.py and
+    commodities.py): each is priced from its index and India VIX, or its US future and the dollar, fetched in the same batch as everything else. US options are ordinary Yahoo symbols."""
     def __init__(self, base): self.base = base
     def __getattr__(self, k): return getattr(self.base, k)
 
     def quotes(self, syms, _get=None):
-        import derivs
+        import commodities, derivs
         ys = {to_yahoo(s) for s in syms}; fo, need = _expand_fo(ys)
         q = dict((_get or self.base.quotes)(need)) if need else {}
         now = time.time()
         for s in fo:
-            v = derivs.fo_quote(s, q, now)
+            v = (commodities.quote if commodities.is_mc(s) else derivs.fo_quote)(s, q, now)
             if v: q[s] = v
         return {k: v for k, v in q.items() if k in ys}
 
@@ -252,17 +258,18 @@ class WithDerivs:
 
     def quote(self, sym):
         y = to_yahoo(sym)
-        if not y.endswith(".FO"): return self.base.quote(y)
+        if not y.endswith(SIMULATED): return self.base.quote(y)
         q = self.quotes([y]).get(y)
         if not q: raise ValueError(f"No price for {y}")
         return q
 
     def history(self, sym, rng="1D"):
-        import derivs
+        import commodities, derivs
         y = to_yahoo(sym)
-        if not y.endswith(".FO"): return self.base.history(y, rng)
+        if not y.endswith(SIMULATED): return self.base.history(y, rng)
         c = derivs.parse(y)
         if not c: raise ValueError("Unknown contract")
+        if c["market"] == "MC": return commodities.history(y, self.base.history(c["index"], rng), self.quotes([FX])[FX]["price"])
         vix = (self.quotes([derivs.VIX]).get(derivs.VIX) or {}).get("price", 14.0)
         return derivs.fo_history(y, self.base.history(c["index"], rng), vix)
 

@@ -17,6 +17,7 @@ import calendar, math, re, threading, time
 from datetime import date, datetime, timedelta, time as dtime
 from zoneinfo import ZoneInfo
 import holidays
+import commodities
 
 IST, NY = ZoneInfo("Asia/Kolkata"), ZoneInfo("America/New_York")
 NSE_HOLIDAYS = holidays.financial_holidays("NSE")
@@ -35,12 +36,13 @@ FO_RE = re.compile(r"^(NIFTY|BANKNIFTY)(\d{2})([A-Z]{3})(\d{2})(?:(FUT)|(\d+)(CE
 OP_RE = re.compile(r"^([A-Z]{1,6})(\d{2})(\d{2})(\d{2})([CP])(\d{8})\.OP$")
 
 
-def is_deriv(s): return s.endswith((".FO", ".OP"))
+def is_deriv(s): return s.endswith((".FO", ".OP", ".MC"))
 
 
 def parse(sym):
     """Contract details, or None if this isn't a derivative symbol."""
     s = (sym or "").upper()
+    if commodities.is_mc(s): return commodities.parse(s)
     m = FO_RE.match(s)
     if m:
         und, yy, mon, dd, fut, k, right = m.groups()
@@ -71,6 +73,7 @@ def label(sym):
     """'NIFTY 29 DEC 25800 CE', 'AAPL 18 DEC 26 $200 CALL'."""
     c = parse(sym)
     if not c: return sym
+    if c["market"] == "MC": return commodities.label(sym)
     d = f"{c['expiry'].day} {c['expiry'].strftime('%b').upper()}"
     if c["market"] == "US":
         k = f"{c['strike']:g}"
@@ -193,7 +196,7 @@ def margin(sym, side_sgn, price, units, rate=1.0):
     """Money blocked to open `units` of a contract: the premium for bought options, a simplified
     SPAN-like margin for futures and sold options (sold options also keep the premium blocked)."""
     c = parse(sym)
-    if c["kind"] == "FUT": return FUT_MARGIN * price * units
+    if c["kind"] == "FUT": return c.get("margin", FUT_MARGIN) * price * units
     if side_sgn > 0: return price * units * rate
     return (price + OPT_SHORT_MARGIN * c["strike"]) * units * rate
 

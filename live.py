@@ -13,8 +13,10 @@ from data import FX, US_INDICES, is_us, to_yahoo
 
 
 def market_of(sym):
-    """Which market's hours decide whether this price moves: 'IN', 'US', or None for the dollar rate."""
+    """Which market's hours decide whether this price moves: 'IN', 'US', 'MC' (commodities),
+    or None for the dollar rate."""
     if sym == FX: return None
+    if sym.endswith(".MC"): return "MC"
     return "US" if is_us(sym) or sym in US_INDICES else "IN"
 
 
@@ -67,7 +69,7 @@ class PriceHub:
         """One round: fetch what's due, record what changed, return the seconds to wait before the next."""
         now = now or time.time()
         if not self.subs and not self.orders: return self.FAST     # nobody watching: fetch nothing
-        live_mkts = {m for m in ("IN", "US") if self.is_open(m)}
+        live_mkts = {m for m in ("IN", "US", "MC") if self.is_open(m)}
         syms = self.watched()
         due = [s for s in syms if (market_of(s) in live_mkts) or (market_of(s) is None and live_mkts)]
         if now - self.last_closed >= self.CLOSED:                   # closed markets: once a minute is plenty

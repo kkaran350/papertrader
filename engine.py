@@ -3,9 +3,9 @@ import json, time, threading
 from datetime import datetime, timedelta, time as dtime
 from zoneinfo import ZoneInfo
 import holidays
-from costs import charges, us_charges, US_FX_FEE, fo_charges, us_option_charges
+from costs import charges, us_charges, US_FX_FEE, fo_charges, us_option_charges, commodity_charges
 from data import to_yahoo, is_us, INDICES, FX
-import derivs
+import commodities, derivs
 from derivs import is_deriv
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -22,11 +22,13 @@ INTRADAY_KEEP_DAYS = 7
 # 8:00 PM-2:30 AM IST in the northern winter and 7:00 PM-1:30 AM IST from mid-March to early November
 # (zoneinfo handles the clock change). Exchange holidays come from the `holidays` package.
 NY = ZoneInfo("America/New_York")
-SESSIONS = {"IN": (IST, dtime(9, 15), dtime(15, 30)), "US": (NY, dtime(9, 30), dtime(16, 0))}
+SESSIONS = {"IN": (IST, dtime(9, 15), dtime(15, 30)), "US": (NY, dtime(9, 30), dtime(16, 0)),
+            "MC": (IST, dtime(9), dtime(23, 30))}       # commodities: exact hours in commodities.session
 HOLIDAYS = {"IN": holidays.financial_holidays("NSE"), "US": holidays.financial_holidays("NYSE")}
-MARKETS = ("IN", "US")
+MARKETS = ("IN", "US", "MC")
+MARKET_NAMES = {"IN": "Indian", "US": "US", "MC": "commodity"}
 
-def mkt(sym): return "US" if is_us(sym) else "IN"
+def mkt(sym): return "US" if is_us(sym) else "MC" if commodities.is_mc(sym) else "IN"
 
 def qfmt(q):
     """A quote as pages see it (dashboard and the live stream). t: the exchange's time of the last trade."""
@@ -50,6 +52,7 @@ def _us_early_close(d):
 
 def session(m, d):
     """(open, close) of market m's trading session on its local date d, or None if it doesn't trade that day."""
+    if m == "MC": return commodities.session(d)
     tz, o, c = SESSIONS[m]
     if d.weekday() >= 5 or d in HOLIDAYS[m]: return None
     if m == "US" and _us_early_close(d): c = dtime(13, 0)
@@ -91,6 +94,7 @@ class Engine:
     @staticmethod
     def fee(sym, side, value, qty, intraday, rate):
         """Charges in rupees for a trade worth `value` in the stock's own currency."""
+        if commodities.is_mc(sym): return commodity_charges(side, value)
         if sym.endswith(".FO"): return fo_charges(side, value, (derivs.parse(sym) or {}).get("kind", "OPT"))
         if sym.endswith(".OP"): return us_option_charges(side, value, max(1, qty // derivs.US_LOT), rate)
         return us_charges(side, value, qty, rate) if is_us(sym) else charges(side, value, intraday, exch(sym))
@@ -158,14 +162,16 @@ class Engine:
             if not con: return reject("Unknown contract")
             product = "NRML"                          # futures and options are carried forward until expiry
             if con["expires_at"] <= time.time(): return reject("This contract has expired")
+            if con["market"] == "MC" and not commodities.tradable(symbol): return reject("This contract isn't open for trading yet. Pick one from the Commodities tab.")
             if isinstance(qty, int) and qty % con["lot"]: return reject(f"Quantity must be in whole lots of {con['lot']}")
         elif product not in ("CNC", "MIS"): return reject("Product must be CNC (delivery) or MIS (intraday)")
         if otype not in ("MARKET", "LIMIT", "SL", "SL-M"): return reject("Unknown order type")
         if not isinstance(qty, int) or qty <= 0: return reject("Quantity must be a positive whole number")
         if otype in ("LIMIT", "SL") and not (limit_price and limit_price > 0): return reject("Price is required")
         if otype in ("SL", "SL-M") and not (trigger_price and trigger_price > 0): return reject("Trigger price is required")
-        if limit_price: limit_price = tick(limit_price, us)
-        if trigger_price: trigger_price = tick(trigger_price, us)
+        snap = (lambda x: commodities.tick(symbol, x)) if m == "MC" else (lambda x: tick(x, us))
+        if limit_price: limit_price = snap(limit_price)
+        if trigger_price: trigger_price = snap(trigger_price)
         try: px = self.p.quote(symbol)["price"]           # network calls stay outside the transaction
         except Exception: return reject("Unknown symbol or no price available")
         try: rate = self.rate(symbol)
@@ -191,7 +197,7 @@ class Engine:
                     err = f"Insufficient funds: need ₹{need:,.2f}, available ₹{acct['cash']:,.2f}"
             status = "REJECTED" if err else "OPEN"
             reason = err or ("" if self.is_open(m) else
-                             f"After-market order: queued until the {'US' if us else 'Indian'} market opens")
+                             f"After-market order: queued until the {MARKET_NAMES[m]} market opens")
             oid = t.one("INSERT INTO orders(user_id,ts,symbol,side,qty,product,type,limit_price,trigger_price,status,reason,tag) "
                         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
                         (uid, time.time(), symbol, side, qty, product, otype, limit_price, trigger_price, status, reason, tag))["id"]
@@ -352,8 +358,9 @@ class Engine:
 
     def settle_expired(self):
         """Close futures and options at expiry: options at what they're worth (intrinsic value), futures at the
-        index or stock price. Open orders on expired contracts are canceled."""
+        index price, commodities at their last price. Open orders on expired contracts are canceled."""
         now = time.time()
+        self._roll_watchlists(now)
         pos = [p for p in self.db.q("SELECT * FROM positions WHERE product='NRML'") if (derivs.parse(p["symbol"]) or {}).get("expires_at", now + 1) <= now]
         olds = [o for o in self.db.q("SELECT id, symbol FROM orders WHERE status='OPEN' AND product='NRML'")
                 if (derivs.parse(o["symbol"]) or {}).get("expires_at", now + 1) <= now]
@@ -362,10 +369,11 @@ class Engine:
                 for o in olds: t.x("UPDATE orders SET status='CANCELED', reason='Contract expired' WHERE id=? AND status='OPEN'", (o["id"],))
         if not pos: return 0
         cons = {p["symbol"]: derivs.parse(p["symbol"]) for p in pos}
-        q = self.p.quotes({c["index"] for c in cons.values()} | ({FX} if any(c["market"] == "US" for c in cons.values()) else set()))
+        src = {s: s if c["market"] == "MC" else c["index"] for s, c in cons.items()}      # what each contract settles against
+        q = self.p.quotes(set(src.values()) | ({FX} if any(c["market"] == "US" for c in cons.values()) else set()))
         n = 0
         for p in pos:
-            c = cons[p["symbol"]]; und = q.get(c["index"])
+            c = cons[p["symbol"]]; und = q.get(src[p["symbol"]])
             rate = (q.get(FX) or {}).get("price") if c["market"] == "US" else 1.0
             if not und or not rate: continue
             price = derivs.settlement(c, und["price"])
@@ -379,24 +387,37 @@ class Engine:
                 self._execute(t, t.one("SELECT * FROM orders WHERE id=?", (oid,)), price, rate); n += 1
         return n
 
+    def _roll_watchlists(self, now):
+        """A watched commodity contract that expired is replaced by the next month's."""
+        for r in self.db.q("SELECT user_id, symbol, pos FROM watchlist WHERE symbol LIKE ?", ("%.MC",)):
+            c = commodities.parse(r["symbol"])
+            if c and c["expires_at"] > now: continue
+            with self.db.tx() as t:
+                if c: t.x("INSERT INTO watchlist VALUES(?,?,?) ON CONFLICT DO NOTHING", (r["user_id"], commodities.contracts(c["und"], now, 1)[0], r["pos"]))
+                t.x("DELETE FROM watchlist WHERE user_id=? AND symbol=?", (r["user_id"], r["symbol"]))
+
     def value_all(self, kind=None):
         """Mark every account to market (for the leaderboard) and optionally record equity snapshots."""
         pos = self.db.q("SELECT user_id, symbol, product, qty, avg, margin, fx FROM positions")
         syms = {p["symbol"] for p in pos}
         quotes = self.p.quotes(syms | ({FX} if any(is_us(s) for s in syms) else set())) if pos else {}
         usd = (quotes.get(FX) or {}).get("price")
-        eq = {r["user_id"]: (r["cash"], r["last_equity"]) for r in self.db.q("SELECT user_id, cash, last_equity FROM profiles")}
-        val = {u: c for u, (c, _) in eq.items()}
+        eq = {r["user_id"]: (r["cash"], r["last_equity"], r["mc_pnl"]) for r in self.db.q("SELECT user_id, cash, last_equity, mc_pnl FROM profiles")}
+        val = {u: c for u, (c, *_) in eq.items()}
+        # Commodity profit and loss, kept apart: those prices are delayed, so the leaderboard leaves it out
+        mc = {r["user_id"]: r["r"] for r in self.db.q("SELECT user_id, SUM(realized) AS r FROM fills WHERE symbol LIKE ? GROUP BY user_id", ("%.MC",))}
         for p in pos:
             ltp = quotes[p["symbol"]]["price"] if p["symbol"] in quotes else p["avg"]
             r = (usd or p["fx"]) if is_us(p["symbol"]) else 1.0
             val[p["user_id"]] = val.get(p["user_id"], 0) + (ltp * p["qty"] * r if p["product"] == "CNC" else
                                                             p["margin"] + (ltp * r - p["avg"] * (p["fx"] or 1)) * p["qty"])
+            if commodities.is_mc(p["symbol"]): mc[p["user_id"]] = mc.get(p["user_id"], 0) + (ltp - p["avg"]) * p["qty"]
         holders = {p["user_id"] for p in pos}
         now = time.time()
         with self.db.tx() as t:
             for u, v in val.items():
-                v = round(v, 2)
+                v, m = round(v, 2), round(mc.get(u, 0), 2)
+                if eq.get(u, (0, None, 0))[2] != m: t.x("UPDATE profiles SET mc_pnl=? WHERE user_id=?", (m, u))
                 if eq.get(u, (0, None))[1] != v: t.x("UPDATE profiles SET last_equity=? WHERE user_id=?", (v, u))
                 if kind == "I" and u in holders: t.x("INSERT INTO snapshots VALUES(?,?,?,'I')", (u, now, v))
                 if kind == "D" and (u in holders or eq.get(u, (0, None))[1] != v): t.x("INSERT INTO snapshots VALUES(?,?,?,'D')", (u, now, v))
@@ -423,7 +444,8 @@ class Engine:
     # ---------- watchlist ----------
     def wl_add(self, uid, symbol):
         y = to_yahoo(symbol)
-        if y.startswith("^") or y.endswith("=X") or is_deriv(y): return False
+        if y.startswith("^") or y.endswith("=X") or (is_deriv(y) and not commodities.is_mc(y)): return False
+        if commodities.is_mc(y) and not commodities.tradable(y): return False
         if self.db.val("SELECT COUNT(*) AS n FROM watchlist WHERE user_id=?", (uid,)) >= 50: raise Rejected("Watchlist is limited to 50 stocks")
         try: self.p.quote(y)
         except Exception: return False
@@ -486,7 +508,7 @@ class Engine:
             if is_deriv(p["symbol"]):
                 c = derivs.parse(p["symbol"]) or {}
                 row.update(label=derivs.label(p["symbol"]), lot=c.get("lot"), expiry=c.get("expiry").isoformat() if c.get("expiry") else None,
-                           theo=p["symbol"].endswith(".FO"))
+                           theo=p["symbol"].endswith((".FO", ".MC")))
             if p["product"] == "CNC":
                 bq, bv = bought.get(p["symbol"], (0, 0.0))
                 if bq > p["qty"]: bv, bq = bv * p["qty"] / bq, p["qty"]      # some of today's buys were sold again
@@ -540,13 +562,15 @@ class Engine:
                 "charges": round(fees, 2), "max_drawdown_pct": round(mdd, 2)}
 
     def leaderboard(self, uid, limit=50):
-        """Ranked by return %. Only accounts that opted in and have made at least one trade. Cached for 60 s."""
+        """Ranked by return %, leaving out commodity profits and losses: those prices run about 10 minutes late,
+        so anyone watching a live feed could win every time. Only accounts that opted in and have made at least
+        one other trade. Cached for 60 s."""
         with self._mem:
             ts, rows = self._lb
             if rows is None or time.time() - ts > 60:
-                rows = self.db.q("SELECT p.user_id, p.display_name, p.last_equity, p.start_cash, f.n FROM profiles p "
-                                 "JOIN (SELECT user_id, COUNT(*) AS n FROM fills GROUP BY user_id) f ON f.user_id=p.user_id "
-                                 "WHERE p.on_leaderboard=1 AND p.suspended=0 AND p.last_equity IS NOT NULL")
+                rows = self.db.q("SELECT p.user_id, p.display_name, p.last_equity - p.mc_pnl AS last_equity, p.start_cash, f.n FROM profiles p "
+                                 "JOIN (SELECT user_id, COUNT(*) AS n FROM fills WHERE symbol NOT LIKE ? GROUP BY user_id) f ON f.user_id=p.user_id "
+                                 "WHERE p.on_leaderboard=1 AND p.suspended=0 AND p.last_equity IS NOT NULL", ("%.MC",))
                 for r in rows: r["ret"] = (r["last_equity"] / r["start_cash"] - 1) * 100
                 rows.sort(key=lambda r: -r["ret"]); self._lb = (time.time(), rows)
         out = lambda i, r: {"rank": i + 1, "name": r["display_name"], "return_pct": round(r["ret"], 2),
@@ -560,7 +584,7 @@ class Engine:
         with self.db.tx() as t:
             self._lock(t, uid)
             for tb in ("positions", "orders", "fills", "snapshots"): t.x(f"DELETE FROM {tb} WHERE user_id=?", (uid,))
-            t.x("UPDATE profiles SET cash=?, start_cash=?, last_equity=? WHERE user_id=?", (capital, capital, capital, uid))
+            t.x("UPDATE profiles SET cash=?, start_cash=?, last_equity=?, mc_pnl=0 WHERE user_id=?", (capital, capital, capital, uid))
             t.x("INSERT INTO snapshots VALUES(?,?,?,'D')", (uid, time.time(), capital))
         self._lb = (0, None)
 
