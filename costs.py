@@ -37,6 +37,15 @@ def fo_charges(side: str, value: float, kind: str) -> float:
     gst = 0.18 * (brokerage + txn + sebi)
     return round(brokerage + stt + txn + sebi + stamp + gst, 2)
 
+def commodity_charges(side: str, value: float) -> float:
+    """MCX non-farm futures (rupees): ₹20 or 0.03% brokerage; 0.01% commodity transaction tax on sells;
+    0.0021% exchange charge; SEBI fee; 0.002% stamp duty on buys; GST on brokerage and fees."""
+    brokerage = min(20.0, 0.0003 * value)
+    ctt = 0.0001 * value if side == "SELL" else 0.0
+    txn, sebi = 0.000021 * value, 0.000001 * value
+    stamp = 0.00002 * value if side == "BUY" else 0.0
+    return round(brokerage + ctt + txn + sebi + stamp + 0.18 * (brokerage + txn + sebi), 2)
+
 US_OPTION_FEE = 0.65                                  # dollars per contract, a typical US broker's fee
 
 def us_option_charges(side: str, value_usd: float, contracts: int, fx: float) -> float:

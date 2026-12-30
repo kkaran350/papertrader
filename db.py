@@ -46,7 +46,8 @@ TABLES = ("profiles", "positions", "orders", "fills", "watchlist", "snapshots", 
 #   positions.fx is the average rate the holding was bought at; fills.fx the rate of that trade.
 # suspended: set by an admin; the account can't use the site until it is lifted.
 MIGRATIONS = [("positions", "fx", "DOUBLE PRECISION NOT NULL DEFAULT 1"), ("fills", "fx", "DOUBLE PRECISION DEFAULT 1"),
-              ("profiles", "suspended", "INTEGER NOT NULL DEFAULT 0")]
+              ("profiles", "suspended", "INTEGER NOT NULL DEFAULT 0"),
+              ("profiles", "mc_pnl", "DOUBLE PRECISION NOT NULL DEFAULT 0")]      # commodity P&L, left out of the leaderboard
 
 class _Tx:
     def __init__(self, cur, pg): self.cur, self.pg = cur, pg

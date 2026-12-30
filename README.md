@@ -2,7 +2,7 @@
 
 A free website where people sign up and practise trading Indian stocks (NSE and BSE) and US stocks with ₹10 lakh of virtual money.
 
-**Features:** email login (Google optional) · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · F&O: NIFTY and BANK NIFTY futures and options (simulated) and real US options · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
+**Features:** email login (Google optional) · per-user accounts · watchlist · market/limit/SL/SL-M orders · Intraday (MIS, 5x, auto square-off 15:15 IST) and Delivery (CNC) · after-market orders · positions, holdings, order book, trade book · realistic Indian charges · US stocks and ETFs in the same rupee account · F&O: NIFTY and BANK NIFTY futures and options (simulated) and real US options · commodity futures in rupees (simulated, 10 min delayed) · NSE and NYSE holidays · price charts · equity curve · analytics · public leaderboard (opt-out) · profile, reset and account deletion · Terms and Privacy pages · light/dark theme.
 
 ## How it works
 ```
@@ -94,6 +94,37 @@ stocks (`derivs.py`). Contracts are traded in lots; quantity is lots × lot size
   one contract = 100 shares, symbols are OCC codes plus `.OP` (`AAPL301220C00300000.OP`). Buying
   only: writing options isn't open to investors in India. $0.65 per contract plus the currency
   conversion fee. Expired contracts settle at intrinsic value at 4 PM New York time.
+
+## Commodities
+
+The Commodities tab has rupee futures styled on MCX's smaller contracts, with the same charts,
+watchlist, order types, short selling and P&L as everything else (`commodities.py`).
+
+| Contract | One lot | Priced per | Margin | Expires (or the trading day before) |
+|---|---|---|---|---|
+| Gold Mini | 100 g | 10 g | 10% | 5th |
+| Silver Mini | 5 kg | kg | 15% | last day of Feb, Apr, Jun, Aug, Nov |
+| Crude Oil Mini | 10 barrels | barrel | 25% | 19th |
+| Natural Gas Mini | 250 mmBtu | mmBtu | 25% | 26th |
+| Copper | 2,500 kg | kg | 10% | last day |
+
+- **Prices are simulated and about 10 minutes late.** MCX has no free feed and its website refuses
+  automated access, so nothing comes from MCX. Price = US future (COMEX/NYMEX, from Yahoo) x unit
+  conversion x USD/INR x import duty (15% gold and silver, 5.5% copper) x a small premium for later months. Checked against
+  MCX's reported 28 Dec 2026 closes: gold, crude and gas were within about 0.2%, silver about 2.3%
+  low and copper about 2.4% high. Charts use today's dollar rate for past bars, and jump a little
+  when Yahoo's US future rolls to the next month.
+- **Hours:** 9 AM to 11:30 PM IST, 11:55 PM during US winter time. On most stock-market holidays only
+  the evening session (from 5 PM) runs. MCX's own holiday list may differ slightly.
+- **Simplified:** margins, expiry days and copper's duty are approximations; check MCX's circulars
+  before relying on them.
+- **Expiry:** open positions settle at the last price; watched contracts roll to the next month.
+- **Charges:** ₹20 or 0.03% brokerage, 0.01% CTT on sells, 0.0021% exchange charge, SEBI fee, stamp
+  duty on buys, GST.
+- **Leaderboard:** commodity profits and losses are left out of rankings. With a live feed elsewhere,
+  anyone could trade against prices that are 10 minutes old.
+- **Live prices later:** a licensed MCX feed only needs to replace `quote()` and `history()` in
+  `commodities.py`.
 
 ## Admin console
 Set `ADMIN_EMAILS` on Render to your own login email (comma-separate several). Those accounts,

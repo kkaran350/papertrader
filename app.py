@@ -16,7 +16,7 @@ from live import PriceHub
 from symbols import search as sym_search, name_of
 import fundamentals as fund
 from data import INDICES, TIMEFRAMES
-import derivs
+import commodities, derivs
 from admin import Admin, is_admin
 import scanner as scan
 
@@ -193,7 +193,7 @@ def quote(symbol: str, u=Depends(user)):
 def get_scanner(u=Depends(user)):
     """Large Indian stocks plus the user's watchlist, grouped by what is true about them today (educational)."""
     limit(("scan", u["id"]), 20)
-    wl = [r["symbol"] for r in eng.db.q("SELECT symbol FROM watchlist WHERE user_id=?", (u["id"],))]
+    wl = [r["symbol"] for r in eng.db.q("SELECT symbol FROM watchlist WHERE user_id=?", (u["id"],)) if not commodities.is_mc(r["symbol"])]
     try: return scanner.get(wl)
     except Exception as e: raise HTTPException(503, str(e))
 @app.get("/api/candles")
@@ -277,8 +277,15 @@ def option_chain(u: str, exp: str = "", user=Depends(user)):
     except HTTPException: raise
     except Exception: raise HTTPException(503, "Couldn't load the option chain right now. Try again in a minute.")
     return {**c, "expiries": exps[:16], "futures": []}
+@app.get("/api/commodities")
+def commodity_board(u=Depends(user)):
+    """Commodity futures in rupees: simulated from US prices and about 10 minutes late (see commodities.py)."""
+    limit(("q", u["id"]), 60)
+    b = commodities.board(eng.p.quotes([s for k in commodities.COMMODITIES for s in commodities.contracts(k)]))
+    if not any(c["contracts"] for c in b): raise HTTPException(503, "Couldn't get commodity prices right now. Try again in a minute.")
+    return {"commodities": b}
 @app.get("/api/search")
-def search(q: str, u=Depends(user)): return sym_search(q[:30], online=os.getenv("MOCK") != "1")
+def search(q: str, u=Depends(user)): return commodities.search(q[:30]) + sym_search(q[:30], online=os.getenv("MOCK") != "1")
 @app.get("/api/estimate")
 def estimate(symbol: str, side: str, qty: int, price: float, product: str, u=Depends(user)):
     if side.upper() not in ("BUY", "SELL") or product.upper() not in ("CNC", "MIS", "NRML") or not (0 < qty <= 1_000_000) or not (0 < price <= 1e7):
